@@ -1,5 +1,53 @@
 # MediCall
 
+**Twilio Voice AI Hackathon · Track 1 · [MIT license](LICENSE)**
+
+Callers can rehearse a pre-visit check-in with a fictional clinic in English.
+Try confirming Monday's visit, moving it to Wednesday, or leaving a made-up
+concern for the demo nurse queue. Twilio Conversation Relay answers the phone,
+converts speech to text and plays interruptible replies. After explicit consent,
+an OpenAI model classifies each completed turn. MediCall controls the spoken
+questions, validates the intake and routes it through the same coordinator,
+policy engine and staff handoff queue used by the original outbound CALL-E flow.
+
+### Run the Twilio demo
+
+1. Install Python 3.13 and uv. Run `uv sync --frozen` and copy `.env.example`
+   to `.env`. Set `TWILIO_AUTH_TOKEN` to the number-owning account's auth token,
+   `OPENAI_API_KEY` to a key with model access, and `TWILIO_PUBLIC_ORIGIN` to
+   your public HTTPS origin (for example `https://voice.example.org`).
+   The default model is `gpt-4o-mini`.
+2. Run `uv run uvicorn medicall.api.main:app --env-file .env --workers 1`.
+   Use one long-running instance. The demo workflow and staff queue live in
+   process memory and reset on restart. Forward only `/twilio/*` from the
+   public HTTPS proxy to this instance, including WebSocket upgrades on
+   `/twilio/relay`. Keep the staff and outbound-call routes on the private side.
+   For example, with Caddy on the same host and DNS pointing to it:
+
+   ```caddyfile
+   voice.example.org {
+       reverse_proxy /twilio/* 127.0.0.1:8000
+   }
+   ```
+
+3. Complete [Conversation Relay onboarding](https://www.twilio.com/docs/voice/conversationrelay/onboarding).
+   On your voice-capable Twilio number, set **A call comes in** to **Webhook**,
+   **HTTP POST**, `https://YOUR-HOST/twilio/voice`. The app validates Twilio's
+   signatures on both callbacks and the WebSocket handshake.
+4. Dial that number. Say “yes”, then “I can't make Monday”, “Wednesday works”,
+   and “no changes”. Listen for the new time before the call ends. On a second
+   call, report a fictional concern after consent. Check the resulting card
+   privately with `curl 'http://127.0.0.1:8000/handoffs/?pending_only=true'`.
+   Twilio and the model provider may charge for live calls. This line uses
+   fictional appointments and never books a visit in a clinic system.
+
+For local protocol tests, run `uv run --extra dev pytest tests/integration/test_twilio_voice.py`.
+They exercise signed TwiML webhooks and WebSocket turns with simulated model
+responses. A real call also verifies telephone audio, live model access and
+public routing.
+
+---
+
 **Pre-arrival care coordination powered by CALL-E.**
 
 MediCall turns the routine pre-arrival phone call into an auditable, structured

@@ -10,7 +10,7 @@ import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from medicall.api.routers import appointments, handoffs
+from medicall.api.routers import appointments, handoffs, twilio_voice
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
 
@@ -27,6 +27,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(twilio_voice.router, tags=["Twilio Voice"])
 app.include_router(appointments.router, prefix="/appointments", tags=["appointments"])
 app.include_router(handoffs.router, prefix="/handoffs", tags=["handoffs"])
 
