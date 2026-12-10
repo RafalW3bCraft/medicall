@@ -95,9 +95,7 @@ def main():
             assert "No intake answers were saved" in ElementTree.fromstring(
                 closing.content
             ).findtext("Say")
-            print(
-                "PASS: shared TCP state; isolated public routes; signed WS decline."
-            )
+            print("PASS: shared TCP state; isolated public routes; signed WS decline.")
     finally:
         if process.poll() is None:
             process.terminate()
@@ -107,9 +105,7 @@ def main():
     assert len(pids) == 2 and set(pids) == {str(process.pid)}, "Expected one worker process"
     assert TOKEN not in stdout + stderr
     assert environment["OPENAI_API_KEY"] not in stdout + stderr
-    print(
-        "PASS: one process with WEB_CONCURRENCY=8; clean shutdown; keys absent from logs."
-    )
+    print("PASS: one process with WEB_CONCURRENCY=8; clean shutdown; keys absent from logs.")
 
 
 if __name__ == "__main__":
