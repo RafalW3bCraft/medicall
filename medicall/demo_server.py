@@ -14,7 +14,7 @@ from medicall.api.routers.twilio_voice import origin
 
 def validate_environment() -> None:
     origin()
-    for name in ("TWILIO_AUTH_TOKEN", "OPENAI_API_KEY"):
+    for name in ("TWILIO_AUTH_TOKEN", "NVIDIA_API_KEY"):
         if not os.getenv(name, "").strip():
             raise ValueError(f"Set {name} through the hosting provider's secret store")
 

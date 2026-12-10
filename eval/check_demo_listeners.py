@@ -34,7 +34,7 @@ def main():
     environment.update(
         TWILIO_PUBLIC_ORIGIN=ORIGIN,
         TWILIO_AUTH_TOKEN=TOKEN,
-        OPENAI_API_KEY="offline-smoke-key-never-sent",
+        NVIDIA_API_KEY="offline-smoke-key-never-sent",
         WEB_CONCURRENCY="8",  # Must still start only one process.
     )
     process = subprocess.Popen(
@@ -104,7 +104,7 @@ def main():
     pids = re.findall(r"Started server process \[(\d+)\]", stderr)
     assert len(pids) == 2 and set(pids) == {str(process.pid)}, "Expected one worker process"
     assert TOKEN not in stdout + stderr
-    assert environment["OPENAI_API_KEY"] not in stdout + stderr
+    assert environment["NVIDIA_API_KEY"] not in stdout + stderr
     print("PASS: one process with WEB_CONCURRENCY=8; clean shutdown; keys absent from logs.")
 
 

@@ -5,7 +5,7 @@ and phone acceptance remain dependent on the user's provider sign-ins.
 
 | Axis | Score | Evidence / specific improvement |
 |---|---|---|
-| Accuracy | 4/5 | 77 tests, 11 evals, 83% coverage, Render schema validation and container/TCP checks confirm local behavior. Real model, TLS and audio still need target verification. |
+| Accuracy | 4/5 | 80 tests, 11 evals, Render schema validation and container/TCP checks confirm local behavior. Hosted NVIDIA inference, TLS and audio still need target verification. |
 | Completeness | 3/5 | Code, configuration, regression coverage and account runbook are complete. No account/number was connected, so the requested real-phone checks remain open. |
 | Clarity | 4/5 | Verification separates actual phone checks from ASGI and TCP simulations. The long runbook can be shortened after the actual app and number are known. |
 | Actionability | 4/5 | Exact deployment commands, secret-store entry, private queue inspection and call scripts are provided. Account authorization is still required to execute them. |

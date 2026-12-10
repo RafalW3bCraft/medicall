@@ -58,7 +58,7 @@ async def signed_form(request: Request):
 async def answer(request: Request):
     await signed_form(request)
     response = VoiceResponse()
-    if os.getenv("OPENAI_API_KEY"):
+    if os.getenv("NVIDIA_API_KEY", "").strip():
         connect = response.connect(action=origin() + "/twilio/complete", method="POST")
         connect.conversation_relay(
             url=origin().replace("https://", "wss://", 1) + "/twilio/relay",

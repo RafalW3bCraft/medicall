@@ -9,10 +9,10 @@ Do not mark PR #1 ready until a real inbound call succeeds.
   a GitHub connection that can read `RafalW3bCraft/medicall`.
 - The Twilio account/subaccount that owns a voice-capable number, permission to
   edit its incoming Voice webhook, and completed Conversation Relay onboarding.
-- An OpenAI project with billing/model access for `gpt-4o-mini` (or the model set
-  by `OPENAI_MODEL`). Store its key and the owning Twilio account's auth token
-  directly in the Render Dashboard. Never put secret values in chat, GitHub, build
-  arguments, shell command arguments/history, or committed files.
+- An NVIDIA Build key with access to hosted Nemotron 3.5 Lightning or the
+  model set by `NVIDIA_NIM_MODEL`. Store this key and the owning Twilio
+  account's auth token directly in the Render Dashboard. Keep secret values
+  out of chat, GitHub, shell arguments, build arguments, and committed files.
 
 The app needs TWILIO_AUTH_TOKEN at runtime for signature checking; it does not
 need the account SID or a number to answer calls. Account access is needed to
@@ -51,10 +51,11 @@ Supply an origin without a path or query. Keep the webhook URLs query-free.
 1. In the [Render Dashboard](https://dashboard.render.com/), choose **New →
    Blueprint**, connect GitHub, and select `RafalW3bCraft/medicall`. Choose
    `twilio-conversation-relay` and the root `render.yaml`.
-2. In the Blueprint setup, enter `TWILIO_AUTH_TOKEN` and `OPENAI_API_KEY` in the
-   fields marked as secrets. For an existing service, use **Environment** to set
-   them. The Dockerfile installs locked dependencies and does not consume either
-   credential during the build.
+2. In the Blueprint setup, enter `TWILIO_AUTH_TOKEN` and `NVIDIA_API_KEY` in the
+   fields marked as secrets. For an existing service, add `NVIDIA_API_KEY` in
+   **Environment** before deploying this revision and remove the old OpenAI
+   variables from the service. The Dockerfile installs locked dependencies
+   without using either credential.
 3. Review the plan and deploy. The Blueprint specifies one Starter Docker web
    service named `medicall-rafalw3bcraft-demo`, and routes public HTTPS and WSS
    to port 8000. Starter provides the Shell access needed for private staff
@@ -100,7 +101,20 @@ uv run python -m eval.check_demo_listeners
 
 It uses fake credentials and a consent-declined call over real local TCP/WS
 connections to check isolation, shared state, one process, and clean shutdown.
-It does not contact Twilio or OpenAI. Ports 8000 and 8001 must be free.
+It does not contact Twilio or NVIDIA. Ports 8000 and 8001 must be free.
+
+To check NVIDIA account access separately, generate an API key from the
+[NVIDIA Build page](https://build.nvidia.com/nvidia/nemotron-3.5-lightning-30b-a3b/build)
+and save it as `NVIDIA_API_KEY` in your ignored `.env`. Then run:
+
+```bash
+uv run --env-file .env python -m eval.check_nim
+```
+
+This sends four fictional examples to the configured NVIDIA model. It checks
+reschedule, slot acceptance, no changes, and a fictional concern. A 401 or 403
+points to a key or model access issue. A 429 points to a rate or quota limit.
+The check requires neither a Twilio token nor a public origin.
 
 After deployment, an unsigned public POST to `/twilio/voice` must return 403;
 `/handoffs/`, `/appointments/`, `/health`, `/docs` and `/openapi.json` must return
@@ -150,7 +164,7 @@ Use fictional details only. Do not copy real caller data into artifacts or PRs.
    check interruption settings and event handling, not actual acoustic cutoff.
 4. On an additional call, decline consent. No appointment answers, transcript or
    staff handoff should exist. A minimal consent-declined workflow and fictional
-   appointment metadata remain. OpenAI must not receive declined speech.
+   appointment metadata remain. NVIDIA NIM must not receive declined speech.
 5. Add dated, redacted evidence and the actual public number to the verification
    artifact and PR. Keep the PR a draft until a real call succeeds.
 

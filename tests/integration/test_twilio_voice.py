@@ -196,9 +196,7 @@ def rehearse_call(client, monkeypatch, turns, consent="yes"):
         return httpx.Response(
             200,
             request=httpx.Request("POST", url),
-            json={
-                "choices": [{"message": {"content": json.dumps({"intent": dict(turns)[speech]})}}]
-            },
+            json={"choices": [{"message": {"content": dict(turns)[speech]}}]},
         )
 
     monkeypatch.setattr(httpx.AsyncClient, "post", post)

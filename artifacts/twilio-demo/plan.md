@@ -22,8 +22,8 @@ Runner: Python 3.13, uv.lock, pytest (pyproject.toml dev extra).
 2. /twilio/relay validates the signed handshake before accepting. A unique
    setup.callSid creates a fictional next-Monday appointment and Wednesday slot.
 3. RelayCall implements the coordinator's phone port. Exact consent phrases
-   gate all model calls. OpenAI classifies post-consent turns using a strict
-   intent enum; application text supplies every spoken question.
+   gate all model calls. NVIDIA NIM labels post-consent turns and the app
+   checks each label against the current question’s allowed intents.
 4. CoordinationEngine records transitions, validates intake, evaluates policy,
    and uses HandoffGenerator(store.handoffs) for review outcomes. Forbidden
    clinical wording remains available in the transcript when schema validation
@@ -43,7 +43,7 @@ Runner: Python 3.13, uv.lock, pytest (pyproject.toml dev extra).
   playback; TwiML and reply tokens must explicitly enable interruption.
   Actual TTS cutoff still requires a real phone.
 - Decline and withdrawal must leave no intake answers/transcript/handoff and
-  must not send declined answers to OpenAI.
+  must not send declined answers to NVIDIA NIM.
 - Public listener exposes only /twilio/*, including signed WSS, and blocks staff,
   docs, health, spoofed forwarding headers, and other WebSockets.
 - One process owns both listeners and the in-memory store. Private listener
@@ -60,3 +60,13 @@ Runner: Python 3.13, uv.lock, pytest (pyproject.toml dev extra).
 5. Run final verification, push same branch, update draft PR with actual results.
 6. Deploy and verify live calls if account access becomes available; otherwise
    document exact missing account connections. Never infer live acceptance.
+
+## NVIDIA NIM migration plan
+
+1. Keep the consent gate, stage-specific labels and coordinator unchanged.
+2. Route classification to NVIDIA’s hosted endpoint. Use Nemotron 3.5 Lightning
+   with thinking disabled and a small response limit for the short task.
+3. Require `NVIDIA_API_KEY` at startup and in Render. Prepare ignored local
+   `.env` fields for the user to fill and support a separate fictional model check.
+4. Verify provider request and response handling offline, then check the hosted
+   model once the user saves the key. Keep real-phone evidence separate.

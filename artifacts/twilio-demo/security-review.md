@@ -45,7 +45,7 @@ No real patient data is part of this demo.
 In-memory records are erased by restart, deploy, rollback and secret updates.
 Render account access and Shell are the staff authentication boundary.
 The public app verifies Twilio signatures. Local simulations do not prove public TLS/WSS,
-live OpenAI classification, telephone audio, or actual playback interruption.
+live NVIDIA NIM classification, telephone audio, or actual playback interruption.
 The real phone acceptance gate remains open until account access is connected.
 
 Final executed checks and limitations are recorded in verification.md.

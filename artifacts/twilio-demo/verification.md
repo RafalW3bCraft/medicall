@@ -14,6 +14,15 @@ Do not infer live acceptance from passing protocol simulations.
 
 ## Implementation and TDD evidence
 
+- NVIDIA NIM migration: the original credential and provider contract failed
+  ten targeted assertions after the tests were switched to NVIDIA credentials.
+  With NIM configured, the full suite passed 80 tests with 3 opt-in live skips.
+  Request tests cover the NVIDIA endpoint, Bearer key, model and non-streaming
+  request. Invalid intent labels are discarded before policy evaluation.
+  Render schema validation and the rebuilt image passed. Image ID
+  `1c35cb19242ee83d2f95e16de5e67b467f8b60f952a1c5da17a6a3f9d9038422`.
+  `uv run --env-file .env python -m eval.check_nim` is the separate live provider
+  check. Account credentials and the real phone checks are pending.
 - RED checkpoint `0556c1d` (local evidence commit `8d196cf`, identical tree): new regression tests added before production changes.
   `uv run pytest -q`: **16 failed, 60 passed, 3 skipped**. All 58 pre-existing
   tests passed; two new consent cases also passed. Intended failures covered
@@ -37,7 +46,7 @@ Do not infer live acceptance from passing protocol simulations.
 | Phase | Exact command or check | Result |
 |---|---|---|
 | Dependencies | `uv sync --frozen --extra dev` | PASS, 48 packages, uv 0.13.13 / local Python 3.13.5 |
-| Full tests | `uv run pytest -q` | PASS, 77 passed, 3 opt-in live CALL-E tests skipped |
+| Full tests | `uv run pytest -q` | PASS, 80 passed, 3 opt-in live CALL-E tests skipped |
 | Coverage | `uv run pytest -q --cov=medicall` | PASS, 83% overall (943 statements, 158 missed) |
 | Render Blueprint | Validate `render.yaml` using Render's published JSON schema | PASS |
 | Render image | Rebuild locked Docker image and run with `RENDER_EXTERNAL_URL` and dummy credentials | PASS, signed POST generates assigned WSS URL and callback, public staff path returns 404, private health responds |
@@ -53,7 +62,7 @@ Do not infer live acceptance from passing protocol simulations.
 | Container runtime | Run built image with only 127.0.0.1:18000 mapped to public port 8000 and explicitly fake credentials | PASS, Python 3.13.18; UID 10001; private health accessible only inside container |
 | Container boundary | HTTP/WS probes against the built image plus `docker exec` private status lookup | PASS, public staff/docs/health 404, unsigned voice 403, signed consent-decline WS completes and private status sees it |
 | Container context | Image inspection of /app | PASS, no .env or .git; allowlist build context |
-| Secret hygiene | Scoped OpenAI/Twilio/provider/private-key pattern scan and credential-file check across working-tree files | PASS, no matched values; dummy runtime keys absent from captured server/container logs |
+| Secret hygiene | Scoped API key and private-key pattern scan and credential-file check across working-tree files | PASS, no matched values; dummy runtime keys absent from captured server/container logs |
 | Diff | `git diff --check`, manual changed-file review | PASS |
 
 One existing dependency warning remains: Starlette deprecates httpx use with its
@@ -71,8 +80,8 @@ Dockerfile. Image built during verification:
 
 | Guarantee | Evidence | Medium | Result |
 |---|---|---|---|
-| Consent -> move Monday -> accept Wednesday -> no changes saves Wednesday 14:00 and closing says 2:00 PM | `test_call_to_disposition[...update_appointment_slot]` | Signed ASGI/WebSocket simulation with stubbed OpenAI | PASS |
-| Changing the offer to Wednesday 15:30 changes both saved metadata and closing to 3:30 PM | `test_reschedule_closing_matches_saved_slot` | Signed ASGI/WebSocket simulation with stubbed OpenAI | PASS |
+| Consent -> move Monday -> accept Wednesday -> no changes saves Wednesday 14:00 and closing says 2:00 PM | `test_call_to_disposition[...update_appointment_slot]` | Signed ASGI/WebSocket simulation with a stubbed model response | PASS |
+| Changing the offer to Wednesday 15:30 changes both saved metadata and closing to 3:30 PM | `test_reschedule_closing_matches_saved_slot` | Signed ASGI/WebSocket simulation with a stubbed model response | PASS |
 | Fictional concern remains verbatim in private queue detail, evidence and transcript | `test_public_call_creates_private_verbatim_staff_handoff` | Public-app simulation and separate private-app TestClient sharing state | PASS |
 | Interruption settings permit cutoff, partial prompt never grants consent, interrupt does not replay a question | `test_interruptions_preserve_turn_and_enable_playback_cutoff` | TwiML and WebSocket event simulation | PASS |
 | Initial decline or withdrawal clears all intake answers, no transcript/handoff; no declined consent speech goes to model | `test_decline_or_withdrawal_saves_no_answers` | Signed ASGI/WebSocket simulation | PASS |
@@ -80,7 +89,7 @@ Dockerfile. Image built during verification:
 | Staff, outbound, docs, health and unrelated WebSockets are unavailable publicly, including with spoofed forwarding headers | `test_public_listener_hides_private_routes` | Public ASGI app plus built-container HTTP probes | PASS |
 | Hosted listener configs force workers=1 and bind staff to loopback | `test_listener_configuration`, TCP smoke | Config checks and real local process | PASS |
 | Render config selects port 8000 for one service and prompts for runtime credentials | `test_render_blueprint_keeps_one_public_service_and_prompts_for_secrets` | Local Blueprint test | PASS |
-| Public TLS/WSS proxy, real OpenAI model access and actual telephone conversation | No deployed account/number connected | Real phone | NOT PERFORMED |
+| Public TLS/WSS proxy, real NVIDIA model access and actual telephone conversation | No deployed account/number connected | Real phone | NOT PERFORMED |
 | Audible interruption stops TTS immediately | Needs a real phone and Twilio media service | Real phone | NOT PERFORMED |
 | Two real fictional calls match private saved state/queue | Needs hosting, keys and configured number | Real phone | NOT PERFORMED |
 
@@ -100,7 +109,7 @@ Demo number: **not configured / not available**.
 
 1. Sign in to Render, connect GitHub for this repository, and select the branch
    `twilio-conversation-relay` in the Blueprint creation flow.
-2. Enter `TWILIO_AUTH_TOKEN` and `OPENAI_API_KEY` in the Render Dashboard.
+2. Enter `TWILIO_AUTH_TOKEN` and `NVIDIA_API_KEY` in the Render Dashboard.
 3. Deploy one Starter instance, copy its assigned HTTPS URL, and verify public
    routing and private Shell access. Keep automatic deploys disabled for the demo.
 4. Complete Twilio Conversation Relay onboarding and configure the owning
@@ -110,7 +119,7 @@ Demo number: **not configured / not available**.
    compare private state, record redacted evidence and the actual public number.
    Leave PR #1 as a draft until a real call succeeds.
 
-No real hosting credentials or Twilio/OpenAI secrets were accessed, committed or
+No real hosting credentials or Twilio or model API secrets were accessed, committed or
 printed. ECC Chrome DevTools could not start because Google Chrome was absent;
 no browser-based account changes were made. This does not block local verification.
 
