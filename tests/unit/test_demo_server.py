@@ -49,3 +49,23 @@ def test_render_blueprint_keeps_one_public_service_and_prompts_for_secrets():
     assert "OPENAI_API_KEY" not in env
     for name in ("TWILIO_AUTH_TOKEN", "NVIDIA_API_KEY"):
         assert env[name] == {"key": name, "sync": False}
+
+
+def test_render_secret_file_supplies_only_missing_runtime_keys(tmp_path, monkeypatch):
+    from medicall import demo_server
+
+    secrets = tmp_path / "medicall.env"
+    secrets.write_text(
+        "NVIDIA_API_KEY=offline-nim\nTWILIO_AUTH_TOKEN=offline-fallback\nPORT=1234\n"
+    )
+    monkeypatch.setattr(demo_server, "RENDER_SECRET_FILE", secrets)
+    monkeypatch.setenv("TWILIO_PUBLIC_ORIGIN", "https://voice.example.org")
+    monkeypatch.setenv("TWILIO_AUTH_TOKEN", "explicit-environment-token")
+    monkeypatch.delenv("NVIDIA_API_KEY", raising=False)
+    monkeypatch.delenv("PORT", raising=False)
+    # Register a restoration for the missing key before the loader sets it.
+    monkeypatch.setenv("NVIDIA_API_KEY", "")
+    demo_server.validate_environment()
+    assert demo_server.os.environ["NVIDIA_API_KEY"] == "offline-nim"
+    assert demo_server.os.environ["TWILIO_AUTH_TOKEN"] == "explicit-environment-token"
+    assert "PORT" not in demo_server.os.environ

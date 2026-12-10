@@ -67,6 +67,7 @@ def test_call_to_disposition(client, monkeypatch, turns, action):
     xml = ElementTree.fromstring(callback(client, "/twilio/voice", fields).content)
     relay = xml.find("./Connect/ConversationRelay")
     assert relay.attrib["url"] == RELAY
+    assert relay.attrib["reportInputDuringAgentSpeech"] == "speech"
     assert "Say yes or no" in relay.attrib["welcomeGreeting"]
     assert xml.find("Connect").attrib["action"] == ORIGIN + "/twilio/complete"
     model_inputs = []
@@ -122,7 +123,10 @@ def test_call_to_disposition(client, monkeypatch, turns, action):
         assert store.appointments[sid].appointment_time == intake.rescheduled_to.time
     closing = ElementTree.fromstring(callback(client, "/twilio/complete", fields).content)
     assert closing.find("Hangup") is not None
-    assert "couldn't finish" not in closing.findtext("Say")
+    if turns and turns[-1][1] == "model outage":
+        assert "couldn't finish" in closing.findtext("Say")
+    else:
+        assert "couldn't finish" not in closing.findtext("Say")
     if action == "update_appointment_slot":
         assert "Wednesday" in closing.findtext("Say")
         assert "2:00 PM" in closing.findtext("Say")
@@ -152,6 +156,35 @@ def test_invalid_signatures(client):
     with pytest.raises(WebSocketDisconnect):
         with client.websocket_connect("/twilio/relay?changed=1", headers=signed(RELAY)):
             pass
+
+
+def test_unanswered_consent_prompt_repeats_once_and_closes(client, monkeypatch):
+    from medicall.voice import agent
+
+    monkeypatch.setattr(agent, "PROMPT_TIMEOUT_SECONDS", 0.05, raising=False)
+    sid = "CA" + uuid4().hex
+    with client.websocket_connect("/twilio/relay", headers=signed(RELAY)) as ws:
+        ws.send_json({"type": "setup", "callSid": sid})
+        ws.send_json({"type": "prompt", "voicePrompt": "Maybe", "last": True})
+        assert "Say yes or no" in ws.receive_json()["token"]
+        # Send another ambiguous answer so this also fails immediately on the old loop.
+        ws.send_json({"type": "prompt", "voicePrompt": "Maybe", "last": True})
+        assert ws.receive_json() == {"type": "end"}
+    workflow = next(w for w in store.workflows.values() if w.appointment_id == sid)
+    assert workflow.handoff_id is None
+    assert not workflow.call_result.intake.consent_given
+
+
+def test_ambiguous_reschedule_does_not_change_slot_or_claim_completion(client, monkeypatch):
+    sid, _ = rehearse_call(
+        client,
+        monkeypatch,
+        [("Move Monday", "reschedule"), ("Maybe", "unclear"), ("Still unsure", "unclear")],
+    )
+    status = client.get("/appointments/" + sid).json()
+    assert status["appointment_time"] == "10:00"
+    closing = ElementTree.fromstring(callback(client, "/twilio/complete", {"CallSid": sid}).content)
+    assert "couldn't finish" in closing.findtext("Say")
 
 
 def test_render_assigned_url_drives_signatures_and_twiml(client, monkeypatch):
