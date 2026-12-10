@@ -9,7 +9,7 @@ or PR commits existed at fetch. Initial working tree was clean.
 
 Local verification PASS. Public hosting and real-phone acceptance NOT PERFORMED.
 No deployed webhook or configured demo number was accessible in this session.
-The user requested interactive Fly.io and Twilio setup; account sign-in is pending.
+Render and Twilio account setup is pending.
 Do not infer live acceptance from passing protocol simulations.
 
 ## Implementation and TDD evidence
@@ -28,15 +28,20 @@ Do not infer live acceptance from passing protocol simulations.
 - Final assertion strengthening also checks the default Wednesday 14:00 closing,
   alongside the changed-offer 15:30 regression. Targeted Twilio suite: **23 passed**.
 - No dependency changes or lockfile regeneration. No clinical policy changes.
+- Render change: the two targeted tests initially failed because `render.yaml`
+  was missing and the webhook returned 503 with only `RENDER_EXTERNAL_URL` set.
+  Both passed after the Blueprint and assigned-origin support were added.
 
 ## Executed verification
 
 | Phase | Exact command or check | Result |
 |---|---|---|
 | Dependencies | `uv sync --frozen --extra dev` | PASS, 48 packages, uv 0.13.13 / local Python 3.13.5 |
-| Full tests | `uv run pytest -q` | PASS, 76 passed, 3 opt-in live CALL-E tests skipped |
-| Coverage | `uv run pytest -q --cov=medicall --cov-report=term-missing` | PASS, 83% overall (943 statements, 158 missed) |
-| Twilio protocol | `uv run pytest -q tests/integration/test_twilio_voice.py` | PASS, 23 passed |
+| Full tests | `uv run pytest -q` | PASS, 77 passed, 3 opt-in live CALL-E tests skipped |
+| Coverage | `uv run pytest -q --cov=medicall` | PASS, 83% overall (943 statements, 158 missed) |
+| Render Blueprint | Validate `render.yaml` using Render's published JSON schema | PASS |
+| Render image | Rebuild locked Docker image and run with `RENDER_EXTERNAL_URL` and dummy credentials | PASS, signed POST generates assigned WSS URL and callback, public staff path returns 404, private health responds |
+| Twilio protocol | TestClient and local TCP/WS smoke | PASS, including Render-assigned URL signature validation |
 | Recorded eval | `uv run python -m eval.run_eval` | PASS before and after changes, 11 passed, 0 failed |
 | Lint | `uv run ruff check .` | PASS |
 | Formatting | `uv run ruff format --check` on the changed Python files | PASS |
@@ -48,7 +53,7 @@ Do not infer live acceptance from passing protocol simulations.
 | Container runtime | Run built image with only 127.0.0.1:18000 mapped to public port 8000 and explicitly fake credentials | PASS, Python 3.13.18; UID 10001; private health accessible only inside container |
 | Container boundary | HTTP/WS probes against the built image plus `docker exec` private status lookup | PASS, public staff/docs/health 404, unsigned voice 403, signed consent-decline WS completes and private status sees it |
 | Container context | Image inspection of /app | PASS, no .env or .git; allowlist build context |
-| Secret hygiene | Scoped OpenAI/Twilio/Fly/private-key pattern scan and credential-file check across working-tree files | PASS, no matched values; dummy runtime keys absent from captured server/container logs |
+| Secret hygiene | Scoped OpenAI/Twilio/provider/private-key pattern scan and credential-file check across working-tree files | PASS, no matched values; dummy runtime keys absent from captured server/container logs |
 | Diff | `git diff --check`, manual changed-file review | PASS |
 
 One existing dependency warning remains: Starlette deprecates httpx use with its
@@ -60,7 +65,7 @@ runner is additionally exercised by the separate TCP smoke check and container.
 
 The container base image and uv image are pinned by verified digests in the
 Dockerfile. Image built during verification:
-`89c164b6d2db94f75bc2c9617b133b0ad67cfc2e88315f34f78f57554003e650`.
+`9e3bffcd7911d63c54e319be5878d80ac9e3c5c0f7737f99f52773e482e7bbf3`.
 
 ## Test specification and phone/simulation distinction
 
@@ -74,7 +79,7 @@ Dockerfile. Image built during verification:
 | Forged, missing or tampered signatures and altered queries fail | `test_invalid_signatures` and public-app test | HTTP/WebSocket simulation plus real local socket denial | PASS |
 | Staff, outbound, docs, health and unrelated WebSockets are unavailable publicly, including with spoofed forwarding headers | `test_public_listener_hides_private_routes` | Public ASGI app plus built-container HTTP probes | PASS |
 | Hosted listener configs force workers=1 and bind staff to loopback | `test_listener_configuration`, TCP smoke | Config checks and real local process | PASS |
-| Provider publishes only port 8000 through TLS 443; no auto-stop or extra service | `test_provider_exposes_only_tls_on_public_listener` | Local TOML configuration test | PASS |
+| Render config selects port 8000 for one service and prompts for runtime credentials | `test_render_blueprint_keeps_one_public_service_and_prompts_for_secrets` | Local Blueprint test | PASS |
 | Public TLS/WSS proxy, real OpenAI model access and actual telephone conversation | No deployed account/number connected | Real phone | NOT PERFORMED |
 | Audible interruption stops TTS immediately | Needs a real phone and Twilio media service | Real phone | NOT PERFORMED |
 | Two real fictional calls match private saved state/queue | Needs hosting, keys and configured number | Real phone | NOT PERFORMED |
@@ -85,19 +90,19 @@ workflow record.
 
 ## Deployment acceptance and next account steps
 
-Configuration: [fly.toml](../../fly.toml).
+Configuration: [render.yaml](../../render.yaml).
 Operator runbook: [docs/twilio-deployment.md](../../docs/twilio-deployment.md).
 
 Candidate POST webhook (not reserved or live):
-`https://medicall-rafalw3bcraft-demo.fly.dev/twilio/voice`.
-Candidate relay: `wss://medicall-rafalw3bcraft-demo.fly.dev/twilio/relay`.
+`https://medicall-rafalw3bcraft-demo.onrender.com/twilio/voice`.
+Candidate relay: `wss://medicall-rafalw3bcraft-demo.onrender.com/twilio/relay`.
 Demo number: **not configured / not available**.
 
-1. Complete Fly.io sign-in/billing and CLI authorization; reserve the candidate
-   name or select a unique name and update config/origin together.
-2. Enter TWILIO_AUTH_TOKEN and OPENAI_API_KEY directly in Fly's secret store.
-3. Deploy exactly one Machine (`--ha=false`, `fly scale count 1`), verify TLS and
-   public/private isolation, and keep auto-stop disabled.
+1. Sign in to Render, connect GitHub for this repository, and select the branch
+   `twilio-conversation-relay` in the Blueprint creation flow.
+2. Enter `TWILIO_AUTH_TOKEN` and `OPENAI_API_KEY` in the Render Dashboard.
+3. Deploy one Starter instance, copy its assigned HTTPS URL, and verify public
+   routing and private Shell access. Keep automatic deploys disabled for the demo.
 4. Complete Twilio Conversation Relay onboarding and configure the owning
    account's voice number to POST the actual `/twilio/voice` URL. For arbitrary
    judges, remove trial caller restrictions through account upgrade.

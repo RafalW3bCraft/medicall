@@ -5,14 +5,13 @@ Do not mark PR #1 ready until a real inbound call succeeds.
 
 ## Account connections needed
 
-- A Fly.io account/organization with billing enabled, permission to create an app,
-  and an authenticated `fly` CLI (`fly auth login`) in the deployment environment.
-  No Fly login or hosting connection was available during preparation.
+- A Render workspace with billing enabled, permission to create a Blueprint, and
+  a GitHub connection that can read `RafalW3bCraft/medicall`.
 - The Twilio account/subaccount that owns a voice-capable number, permission to
   edit its incoming Voice webhook, and completed Conversation Relay onboarding.
 - An OpenAI project with billing/model access for `gpt-4o-mini` (or the model set
   by `OPENAI_MODEL`). Store its key and the owning Twilio account's auth token
-  directly in Fly's secret store. Never put secret values in chat, GitHub, build
+  directly in the Render Dashboard. Never put secret values in chat, GitHub, build
   arguments, shell command arguments/history, or committed files.
 
 The app needs TWILIO_AUTH_TOKEN at runtime for signature checking; it does not
@@ -37,68 +36,37 @@ one worker process, sharing `medicall.api.store`:
 The public FastAPI app has no docs, OpenAPI, staff, outbound-call or health
 routes. Forwarded headers do not grant staff access. The provider publishes only
 port 8000, terminating TLS and supporting WebSocket upgrades. It must never
-publish or proxy port 8001. Staff access is through authenticated Fly SSH and
-loopback HTTP on the running Machine. Do not start a separate staff application
-process: it would have an empty, different store.
+publish or proxy port 8001. Open the service’s authenticated Render Shell to
+reach loopback on the running instance. A separate service would have its own
+empty store.
 
-Twilio signatures are required for both POST webhooks and the WebSocket
-handshake. Validation uses the explicitly configured HTTPS origin, not forwarded
-host headers. `TWILIO_PUBLIC_ORIGIN` must exactly match the hostname Twilio calls,
-without a path, query or trailing slash. There are no query parameters on the
-webhook URLs.
+Twilio signatures are required for both POST callbacks and the WebSocket
+handshake. The app takes its canonical origin from Render’s `RENDER_EXTERNAL_URL`
+and ignores forwarded host headers. For a custom domain connected to this same
+Render service, set `TWILIO_PUBLIC_ORIGIN` to the exact HTTPS origin Twilio calls.
+Supply an origin without a path or query. Keep the webhook URLs query-free.
 
-## Create the host
+## Deploy to Render
 
-The suggested app name `medicall-rafalw3bcraft-demo` in `fly.toml` is a candidate,
-not a reserved app or a working hostname. If taken, choose a unique name and edit
-both `app` and `TWILIO_PUBLIC_ORIGIN` in `fly.toml` before deploying.
+1. In the [Render Dashboard](https://dashboard.render.com/), choose **New →
+   Blueprint**, connect GitHub, and select `RafalW3bCraft/medicall`. Choose
+   `twilio-conversation-relay` and the root `render.yaml`.
+2. In the Blueprint setup, enter `TWILIO_AUTH_TOKEN` and `OPENAI_API_KEY` in the
+   fields marked as secrets. For an existing service, use **Environment** to set
+   them. The Dockerfile installs locked dependencies and does not consume either
+   credential during the build.
+3. Review the plan and deploy. The Blueprint specifies one Starter Docker web
+   service named `medicall-rafalw3bcraft-demo`, and routes public HTTPS and WSS
+   to port 8000. Starter provides the Shell access needed for private staff
+   verification. Render's default TCP health check uses port 8000.
+4. Confirm the deploy is **Live**, the linked branch is correct, and there is one
+   instance in **Scaling**. Copy the actual HTTPS service URL from the dashboard.
+   Render supplies that URL at runtime, so the app can use it even if the
+   assigned hostname differs from the service name.
 
-From this branch, after installing the Fly CLI using its official instructions:
-
-```bash
-fly auth login
-fly apps create medicall-rafalw3bcraft-demo
-fly config validate
-```
-
-Enter the two secrets in the Fly dashboard's app secret store. Alternatively,
-use a local interactive terminal with shell tracing disabled and hidden input;
-the values pass through standard input rather than command arguments:
-
-```bash
-set +x
-read -rsp 'Twilio auth token: ' demo_twilio_token
-printf '\n'
-read -rsp 'OpenAI API key: ' demo_openai_key
-printf '\n'
-printf 'TWILIO_AUTH_TOKEN=%s\nOPENAI_API_KEY=%s\n' \
-  "$demo_twilio_token" "$demo_openai_key" | fly secrets import --stage
-unset demo_twilio_token demo_openai_key
-```
-
-Do not run that block in a chat tool or capture the terminal input. Secret names
-and presence may be inspected; never print values. No `.env` is copied into the
-image. `uv sync --frozen --no-dev --no-editable` installs the lockfile for Python
-3.13. The container runs as a non-root user.
-
-```bash
-fly deploy --ha=false --strategy immediate
-fly scale count 1
-fly status
-fly machines list
-fly secrets list
-```
-
-`--ha=false` prevents a spare Machine on first deploy. Confirm exactly one app
-Machine exists; keep auto-stop and auto-start disabled. Do not add autoscaling,
-extra workers, or a second region. Immediate replacement avoids overlap between
-stores but interrupts active calls. Deploy only between calls. Every restart,
-secret change, deploy or rollback loses all appointments, workflows and handoffs.
-
-The service offers only TLS port 443. Its TCP health check is internal and needs
-no public `/health` endpoint. Confirm a public IPv4/IPv6 address is allocated with
-`fly ips list`; if none exists, allocate an IPv6 and shared IPv4 address via
-`fly ips allocate-v6` and `fly ips allocate-v4 --shared`.
+Auto-deploy is disabled for code pushes. Deploy and change settings between
+calls, because Render can start a replacement instance during deploy and the
+in-memory store clears on restart. Keep manual scaling at one instance.
 
 ## Configure the number
 
@@ -107,15 +75,16 @@ In Twilio Console, select the intended number under Active Numbers. Set **A call
 comes in** to **Webhook**, method **HTTP POST**:
 
 ```text
-https://medicall-rafalw3bcraft-demo.fly.dev/twilio/voice
+https://medicall-rafalw3bcraft-demo.onrender.com/twilio/voice
 ```
 
-That is the exact candidate webhook for the supplied app name. It is not a live
-URL until the app is created and deployed. The app generates these endpoints:
+That is the planned webhook for the Blueprint service name. Append
+`/twilio/voice` to the actual dashboard URL before saving the Twilio setting.
+For this hostname, the app generates these endpoints:
 
 ```text
-wss://medicall-rafalw3bcraft-demo.fly.dev/twilio/relay
-https://medicall-rafalw3bcraft-demo.fly.dev/twilio/complete
+wss://medicall-rafalw3bcraft-demo.onrender.com/twilio/relay
+https://medicall-rafalw3bcraft-demo.onrender.com/twilio/complete
 ```
 
 Use the actual deployed hostname consistently if it differs. Record the actual
@@ -139,18 +108,17 @@ After deployment, an unsigned public POST to `/twilio/voice` must return 403;
 These checks test public routing; do not disable signatures to obtain TwiML.
 
 ```bash
-curl -i -X POST https://medicall-rafalw3bcraft-demo.fly.dev/twilio/voice
-curl -i https://medicall-rafalw3bcraft-demo.fly.dev/handoffs/
-fly ssh console
+curl -i -X POST https://medicall-rafalw3bcraft-demo.onrender.com/twilio/voice
+curl -i https://medicall-rafalw3bcraft-demo.onrender.com/handoffs/
 ```
 
-Inside the running app Machine (not `fly console`, which starts another one):
+In the deployed web service, open **Shell** to reach its running instance:
 
 ```bash
 python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8001/health').read().decode())"
 ```
 
-Check queues privately from that same SSH session using Python's standard
+Check queues privately from that same Render Shell session using Python's standard
 library; `curl` is not required in the slim image:
 
 ```python
@@ -188,16 +156,16 @@ Use fictional details only. Do not copy real caller data into artifacts or PRs.
 
 ## Rollback
 
-Use `fly releases` to identify the last working image, then
-`fly deploy --image <verified-image-reference> --ha=false --strategy immediate`.
-Keep one Machine; verify isolation and repeat a fictional phone call after
-rollback. Memory resets. Never roll back to an image without public/private
-listener isolation. The pre-hosting commit is suitable only for local use.
+In the Render service’s **Events** page, use **Rollback** on a previously verified
+release. Keep one instance and repeat the isolation probes and a fictional call.
+The workflow store resets. Only select releases with the public/private listener
+split.
 
 ## References
 
-- [Fly configuration](https://fly.io/docs/reference/configuration/)
-- [Fly deploy options](https://fly.io/docs/flyctl/deploy/)
-- [Fly app secrets](https://fly.io/docs/apps/secrets/)
+- [Render Blueprint setup](https://render.com/docs/infrastructure-as-code)
+- [Render environment variables and secrets](https://render.com/docs/configure-environment-variables)
+- [Render Shell access](https://render.com/docs/ssh)
+- [Render WebSocket support](https://render.com/docs/websocket)
 - [Twilio ConversationRelay TwiML](https://www.twilio.com/docs/voice/twiml/connect/conversationrelay)
 - [Twilio WebSocket messages and interruption](https://www.twilio.com/docs/voice/conversationrelay/websocket-messages)

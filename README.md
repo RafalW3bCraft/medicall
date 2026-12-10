@@ -50,11 +50,12 @@ They exercise signed TwiML webhooks and WebSocket turns with simulated model
 responses. A real call also verifies telephone audio, live model access and
 public routing.
 
-For public hosting, use the [deployment and account setup runbook](docs/twilio-deployment.md)
-and `fly.toml`. Put `TWILIO_AUTH_TOKEN` and `OPENAI_API_KEY` directly in the
-provider's secret store. The supplied Fly app name is a candidate; no live host
-or demo number has been verified. Twilio trial accounts restrict callers to
-verified numbers; an arbitrary judge needs an upgraded account and its voice number.
+For public hosting, use the Render Blueprint in `render.yaml` and the
+[deployment and account setup runbook](docs/twilio-deployment.md). Enter
+`TWILIO_AUTH_TOKEN` and `OPENAI_API_KEY` directly in the Render Dashboard.
+The deployed app uses its assigned Render URL for Twilio signatures and callbacks.
+Twilio trial accounts restrict callers to verified numbers. A judge dialing
+from an unverified phone needs a number on an upgraded account.
 See [verification evidence](artifacts/twilio-demo/verification.md) for simulations
 and outstanding real-phone checks. PR #1 stays a draft until a real call succeeds.
 

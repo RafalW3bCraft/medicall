@@ -26,15 +26,15 @@ No real patient data is part of this demo.
 
 - Public app has no staff, docs, schema or outbound-call routes. Unknown HTTP
   paths and non-Twilio WebSockets are denied. Forwarding headers grant no access.
-- Private app binds to loopback only. Provider config exposes only public port
-  8000 over TLS 443; no public port 8001 or unauthenticated staff tunnel.
+- The private app binds to loopback. Render publishes public port 8000 over
+  HTTPS and WSS. Staff reach port 8001 through the authenticated Render Shell.
 - Both listeners run in one Python process with workers=1, ignoring inherited
-  WEB_CONCURRENCY. Deploy exactly one Machine; no auto-stop or autoscaling.
-- Token and model key are required at hosted startup and stored in provider
-  secrets. Image/build context exclude .env, Git metadata, local caches and
-  token directories. No secret values in artifacts, CLI arguments or logs.
-- Signatures use the configured public origin; missing, forged, tampered or
-  query-altered requests fail. Never trust forwarded host for verification.
+  WEB_CONCURRENCY. Deploy one manually scaled Render Starter instance.
+- Token and model key are required at hosted startup and are entered in the
+  Render Dashboard. The Dockerfile never references either credential. The
+  build context excludes .env, Git metadata, local caches and token directories.
+- Signatures use Render’s assigned URL or the explicit public origin. Missing
+  or invalid signatures and altered queries fail. Forwarded hosts are ignored.
 - Explicitly interruptible TwiML and reply tokens preserve Twilio's audio
   cancellation behavior; interim prompts never grant consent.
 - Saved appointment date/time and spoken closing agree for changed offers.
@@ -43,9 +43,8 @@ No real patient data is part of this demo.
 ## Operational limits
 
 In-memory records are erased by restart, deploy, rollback and secret updates.
-Provider access and SSH are the staff authentication boundary; do not publish
-that listener. Twilio authenticates public traffic; volumetric protection is
-provided at the hosting edge. Local simulations do not prove public TLS/WSS,
+Render account access and Shell are the staff authentication boundary.
+The public app verifies Twilio signatures. Local simulations do not prove public TLS/WSS,
 live OpenAI classification, telephone audio, or actual playback interruption.
 The real phone acceptance gate remains open until account access is connected.
 

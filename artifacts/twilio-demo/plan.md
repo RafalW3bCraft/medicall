@@ -48,7 +48,8 @@ Runner: Python 3.13, uv.lock, pytest (pyproject.toml dev extra).
   docs, health, spoofed forwarding headers, and other WebSockets.
 - One process owns both listeners and the in-memory store. Private listener
   binds only to loopback. Provider publishes only the public port over TLS.
-- Reproducible locked container; secrets supplied by provider secret store.
+- Render Blueprint with one instance and manual deploys. The locked container
+  uses Render’s assigned origin and receives credentials from the dashboard.
 
 ## Execution sequence
 

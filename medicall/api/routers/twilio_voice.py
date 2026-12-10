@@ -27,7 +27,7 @@ FALLBACK = "We couldn't finish the demo check-in."
 
 
 def origin() -> str:
-    value = os.getenv("TWILIO_PUBLIC_ORIGIN", "").rstrip("/")
+    value = (os.getenv("TWILIO_PUBLIC_ORIGIN") or os.getenv("RENDER_EXTERNAL_URL", "")).rstrip("/")
     parts = urlsplit(value)
     if parts.scheme != "https" or not parts.hostname or parts.path or parts.query or parts.fragment:
         raise ValueError("Set TWILIO_PUBLIC_ORIGIN to the public HTTPS origin")
