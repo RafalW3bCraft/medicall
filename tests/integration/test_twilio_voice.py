@@ -27,7 +27,9 @@ def client(monkeypatch):
     monkeypatch.setenv("no_proxy", "*")  # The provider is stubbed entirely in process.
     monkeypatch.setenv("TWILIO_AUTH_TOKEN", TOKEN)
     monkeypatch.setenv("TWILIO_PUBLIC_ORIGIN", ORIGIN)
-    monkeypatch.setenv("OPENAI_API_KEY", "offline-test-key")
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.setenv("NVIDIA_API_KEY", "offline-test-key")
+    monkeypatch.delenv("NVIDIA_NIM_MODEL", raising=False)
     with TestClient(app) as client:
         yield client
 
@@ -71,19 +73,21 @@ def test_call_to_disposition(client, monkeypatch, turns, action):
 
     async def post(_client, url, **kwargs):
         body = kwargs["json"]
-        assert url.endswith("/chat/completions")
+        assert url == "https://integrate.api.nvidia.com/v1/chat/completions"
+        assert kwargs["headers"]["Authorization"] == "Bearer offline-test-key"
+        assert body["model"] == "nvidia/nemotron-3.5-lightning-30b-a3b"
+        assert body["stream"] is False
+        assert body["chat_template_kwargs"]["enable_thinking"] is False
         speech = json.loads(body["messages"][-1]["content"])["answer"]
         model_inputs.append(speech)
         intent = dict(turns)[speech]
         request = httpx.Request("POST", url)
         if intent == "model outage":
             return httpx.Response(503, request=request)
-        schema = body["response_format"]["json_schema"]["schema"]
-        assert intent in schema["properties"]["intent"]["enum"]
         return httpx.Response(
             200,
             request=request,
-            json={"choices": [{"message": {"content": json.dumps({"intent": intent})}}]},
+            json={"choices": [{"message": {"content": intent}}]},
         )
 
     monkeypatch.setattr(httpx.AsyncClient, "post", post)

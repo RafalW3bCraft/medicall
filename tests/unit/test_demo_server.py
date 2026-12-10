@@ -17,12 +17,13 @@ def test_listener_configuration(monkeypatch):
     assert public.access_log is False and staff.access_log is False
 
 
-@pytest.mark.parametrize("missing", ["TWILIO_AUTH_TOKEN", "OPENAI_API_KEY", "TWILIO_PUBLIC_ORIGIN"])
+@pytest.mark.parametrize("missing", ["TWILIO_AUTH_TOKEN", "NVIDIA_API_KEY", "TWILIO_PUBLIC_ORIGIN"])
 def test_hosted_startup_requires_configuration(monkeypatch, missing):
     from medicall.demo_server import validate_environment
 
     monkeypatch.setenv("TWILIO_AUTH_TOKEN", "offline-signing-token")
-    monkeypatch.setenv("OPENAI_API_KEY", "offline-model-key")
+    monkeypatch.setenv("NVIDIA_API_KEY", "offline-model-key")
+    monkeypatch.setenv("OPENAI_API_KEY", "legacy-key-ignored")
     monkeypatch.setenv("TWILIO_PUBLIC_ORIGIN", "https://voice.example.org")
     monkeypatch.delenv("RENDER_EXTERNAL_URL", raising=False)
     monkeypatch.delenv(missing)
@@ -45,5 +46,6 @@ def test_render_blueprint_keeps_one_public_service_and_prompts_for_secrets():
     assert service["numInstances"] == 1 and "scaling" not in service
     assert service["autoDeployTrigger"] == "off"
     assert env["PORT"]["value"] == str(public.port)
-    for name in ("TWILIO_AUTH_TOKEN", "OPENAI_API_KEY"):
+    assert "OPENAI_API_KEY" not in env
+    for name in ("TWILIO_AUTH_TOKEN", "NVIDIA_API_KEY"):
         assert env[name] == {"key": name, "sync": False}
