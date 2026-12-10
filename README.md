@@ -17,11 +17,12 @@ policy engine and staff handoff queue used by the original outbound CALL-E flow.
    `OPENAI_API_KEY` to a key with model access, and `TWILIO_PUBLIC_ORIGIN` to
    your public HTTPS origin (for example `https://voice.example.org`).
    The default model is `gpt-4o-mini`.
-2. Run `uv run uvicorn medicall.api.main:app --env-file .env --workers 1`.
-   Use one long-running instance. The demo workflow and staff queue live in
-   process memory and reset on restart. Forward only `/twilio/*` from the
-   public HTTPS proxy to this instance, including WebSocket upgrades on
-   `/twilio/relay`. Keep the staff and outbound-call routes on the private side.
+2. Run `uv run --env-file .env python -m medicall.demo_server`.
+   This starts one worker process with a public listener on port 8000 exposing
+   only `/twilio/*` and the full staff API on **127.0.0.1:8001**. Both share the
+   same in-memory store. Use exactly one long-running instance; data resets on
+   restart. Forward only `/twilio/*` from the public HTTPS proxy to port 8000,
+   including WebSocket upgrades on `/twilio/relay`.
    For example, with Caddy on the same host and DNS pointing to it:
 
    ```caddyfile
@@ -37,7 +38,10 @@ policy engine and staff handoff queue used by the original outbound CALL-E flow.
 4. Dial that number. Say “yes”, then “I can't make Monday”, “Wednesday works”,
    and “no changes”. Listen for the new time before the call ends. On a second
    call, report a fictional concern after consent. Check the resulting card
-   privately with `curl 'http://127.0.0.1:8000/handoffs/?pending_only=true'`.
+   privately with `curl 'http://127.0.0.1:8001/handoffs/?pending_only=true'`,
+   then open `/handoffs/{id}` to read the caller's words. The private
+   `/appointments/{CallSid}` response includes the saved appointment date/time;
+   the spoken reschedule closing uses those same values.
    Twilio and the model provider may charge for live calls. This line uses
    fictional appointments and never books a visit in a clinic system.
 
@@ -45,6 +49,14 @@ For local protocol tests, run `uv run --extra dev pytest tests/integration/test_
 They exercise signed TwiML webhooks and WebSocket turns with simulated model
 responses. A real call also verifies telephone audio, live model access and
 public routing.
+
+For public hosting, use the [deployment and account setup runbook](docs/twilio-deployment.md)
+and `fly.toml`. Put `TWILIO_AUTH_TOKEN` and `OPENAI_API_KEY` directly in the
+provider's secret store. The supplied Fly app name is a candidate; no live host
+or demo number has been verified. Twilio trial accounts restrict callers to
+verified numbers; an arbitrary judge needs an upgraded account and its voice number.
+See [verification evidence](artifacts/twilio-demo/verification.md) for simulations
+and outstanding real-phone checks. PR #1 stays a draft until a real call succeeds.
 
 ---
 

@@ -1,0 +1,110 @@
+# ECC verification and acceptance evidence
+
+Date: 2026-12-10, America/New_York.
+Repo: RafalW3bCraft/medicall. Branch: twilio-conversation-relay. PR: #1 (draft).
+Fetched starting head: 5a2abfb5c20d48c915dbeba49cd6803443e06eee; no newer origin
+or PR commits existed at fetch. Initial working tree was clean.
+
+## Result
+
+Local verification PASS. Public hosting and real-phone acceptance NOT PERFORMED.
+No deployed webhook or configured demo number was accessible in this session.
+The user requested interactive Fly.io and Twilio setup; account sign-in is pending.
+Do not infer live acceptance from passing protocol simulations.
+
+## Implementation and TDD evidence
+
+- RED checkpoint `8d196cf`: new regression tests added before production changes.
+  `uv run pytest -q`: **16 failed, 60 passed, 3 skipped**. All 58 pre-existing
+  tests passed; two new consent cases also passed. Intended failures covered
+  missing hosting isolation/configuration and explicit interruption settings.
+  The slot regression showed saved `2026-12-14 10:00` after the caller selected
+  `2026-12-16 15:30`, proving the appointment was not updated.
+- GREEN checkpoint `f743264`: selected routine reschedules update the shared
+  appointment; completion TwiML reads its saved date/time. Private appointment
+  status exposes those fields. Hosted startup runs public-only Twilio and
+  loopback staff apps in the same process with explicit one-worker configs.
+  The same `uv run pytest -q` target passed **76 tests, 3 skipped**.
+- Final assertion strengthening also checks the default Wednesday 14:00 closing,
+  alongside the changed-offer 15:30 regression. Targeted Twilio suite: **23 passed**.
+- No dependency changes or lockfile regeneration. No clinical policy changes.
+
+## Executed verification
+
+| Phase | Exact command or check | Result |
+|---|---|---|
+| Dependencies | `uv sync --frozen --extra dev` | PASS, 48 packages, uv 0.13.13 / local Python 3.13.5 |
+| Full tests | `uv run pytest -q` | PASS, 76 passed, 3 opt-in live CALL-E tests skipped |
+| Coverage | `uv run pytest -q --cov=medicall --cov-report=term-missing` | PASS, 83% overall (943 statements, 158 missed) |
+| Twilio protocol | `uv run pytest -q tests/integration/test_twilio_voice.py` | PASS, 23 passed |
+| Recorded eval | `uv run python -m eval.run_eval` | PASS before and after changes, 11 passed, 0 failed |
+| Lint | `uv run ruff check .` | PASS |
+| Formatting | `uv run ruff format --check` on the changed Python files | PASS |
+| Syntax | `uv run python -m compileall -q medicall eval` | PASS |
+| Static types | No type checker configured in pyproject dev tools | NOT CONFIGURED; syntax is not a type check |
+| Package | `uv build --offline` | PASS, sdist and wheel built |
+| TCP/WS runtime | `uv run python -m eval.check_demo_listeners` | PASS, real local sockets, one process even with WEB_CONCURRENCY=8, shared store and clean SIGTERM shutdown |
+| Container | `docker build --volume /home/victim/.cache/uv:/root/.cache/uv -t medicall-twilio-demo:verified .` | PASS using Docker-compatible Podman 5.4.2; dependency cache reused |
+| Container runtime | Run built image with only 127.0.0.1:18000 mapped to public port 8000 and explicitly fake credentials | PASS, Python 3.13.18; UID 10001; private health accessible only inside container |
+| Container boundary | HTTP/WS probes against the built image plus `docker exec` private status lookup | PASS, public staff/docs/health 404, unsigned voice 403, signed consent-decline WS completes and private status sees it |
+| Container context | Image inspection of /app | PASS, no .env or .git; allowlist build context |
+| Secret hygiene | Scoped OpenAI/Twilio/Fly/private-key pattern scan and credential-file check across working-tree files | PASS, no matched values; dummy runtime keys absent from captured server/container logs |
+| Diff | `git diff --check`, manual changed-file review | PASS |
+
+One existing dependency warning remains: Starlette deprecates httpx use with its
+TestClient in favor of httpx2. The pinned test suite passes; dependency migration
+was not required for this demo fix. The three skipped tests deliberately require
+CALL-E credentials/phone access and do not verify inbound Twilio calls.
+Coverage gaps are primarily the original live CALL-E adapter; the new process
+runner is additionally exercised by the separate TCP smoke check and container.
+
+The container base image and uv image are pinned by verified digests in the
+Dockerfile. Image built during verification:
+`89c164b6d2db94f75bc2c9617b133b0ad67cfc2e88315f34f78f57554003e650`.
+
+## Test specification and phone/simulation distinction
+
+| Guarantee | Evidence | Medium | Result |
+|---|---|---|---|
+| Consent -> move Monday -> accept Wednesday -> no changes saves Wednesday 14:00 and closing says 2:00 PM | `test_call_to_disposition[...update_appointment_slot]` | Signed ASGI/WebSocket simulation with stubbed OpenAI | PASS |
+| Changing the offer to Wednesday 15:30 changes both saved metadata and closing to 3:30 PM | `test_reschedule_closing_matches_saved_slot` | Signed ASGI/WebSocket simulation with stubbed OpenAI | PASS |
+| Fictional concern remains verbatim in private queue detail, evidence and transcript | `test_public_call_creates_private_verbatim_staff_handoff` | Public-app simulation and separate private-app TestClient sharing state | PASS |
+| Interruption settings permit cutoff, partial prompt never grants consent, interrupt does not replay a question | `test_interruptions_preserve_turn_and_enable_playback_cutoff` | TwiML and WebSocket event simulation | PASS |
+| Initial decline or withdrawal clears all intake answers, no transcript/handoff; no declined consent speech goes to model | `test_decline_or_withdrawal_saves_no_answers` | Signed ASGI/WebSocket simulation | PASS |
+| Forged, missing or tampered signatures and altered queries fail | `test_invalid_signatures` and public-app test | HTTP/WebSocket simulation plus real local socket denial | PASS |
+| Staff, outbound, docs, health and unrelated WebSockets are unavailable publicly, including with spoofed forwarding headers | `test_public_listener_hides_private_routes` | Public ASGI app plus built-container HTTP probes | PASS |
+| Hosted listener configs force workers=1 and bind staff to loopback | `test_listener_configuration`, TCP smoke | Config checks and real local process | PASS |
+| Provider publishes only port 8000 through TLS 443; no auto-stop or extra service | `test_provider_exposes_only_tls_on_public_listener` | Local TOML configuration test | PASS |
+| Public TLS/WSS proxy, real OpenAI model access and actual telephone conversation | No deployed account/number connected | Real phone | NOT PERFORMED |
+| Audible interruption stops TTS immediately | Needs a real phone and Twilio media service | Real phone | NOT PERFORMED |
+| Two real fictional calls match private saved state/queue | Needs hosting, keys and configured number | Real phone | NOT PERFORMED |
+
+Minimal fictional appointment metadata and a consent-declined workflow remain
+after refusal; no intake answers are saved. This is distinct from deleting every
+workflow record.
+
+## Deployment acceptance and next account steps
+
+Configuration: [fly.toml](../../fly.toml).
+Operator runbook: [docs/twilio-deployment.md](../../docs/twilio-deployment.md).
+
+Candidate POST webhook (not reserved or live):
+`https://medicall-rafalw3bcraft-demo.fly.dev/twilio/voice`.
+Candidate relay: `wss://medicall-rafalw3bcraft-demo.fly.dev/twilio/relay`.
+Demo number: **not configured / not available**.
+
+1. Complete Fly.io sign-in/billing and CLI authorization; reserve the candidate
+   name or select a unique name and update config/origin together.
+2. Enter TWILIO_AUTH_TOKEN and OPENAI_API_KEY directly in Fly's secret store.
+3. Deploy exactly one Machine (`--ha=false`, `fly scale count 1`), verify TLS and
+   public/private isolation, and keep auto-stop disabled.
+4. Complete Twilio Conversation Relay onboarding and configure the owning
+   account's voice number to POST the actual `/twilio/voice` URL. For arbitrary
+   judges, remove trial caller restrictions through account upgrade.
+5. Make the scripted real calls and interruption/refusal checks in the runbook;
+   compare private state, record redacted evidence and the actual public number.
+   Leave PR #1 as a draft until a real call succeeds.
+
+No real hosting credentials or Twilio/OpenAI secrets were accessed, committed or
+printed. ECC Chrome DevTools could not start because Google Chrome was absent;
+no browser-based account changes were made. This does not block local verification.

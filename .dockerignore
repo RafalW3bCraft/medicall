@@ -1,0 +1,11 @@
+# Allowlist the image build context. Never send local credentials or caches.
+*
+!Dockerfile
+!pyproject.toml
+!uv.lock
+!README.md
+!LICENSE
+!medicall/
+!medicall/**
+**/__pycache__/
+**/*.pyc

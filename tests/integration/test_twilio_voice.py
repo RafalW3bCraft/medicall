@@ -114,9 +114,14 @@ def test_call_to_disposition(client, monkeypatch, turns, action):
         assert not intake.appointment_confirmed
     if action == "update_appointment_slot":
         assert intake.rescheduled_to == store.appointments[sid].alternative_slots[0]
+        assert store.appointments[sid].appointment_date == intake.rescheduled_to.date
+        assert store.appointments[sid].appointment_time == intake.rescheduled_to.time
     closing = ElementTree.fromstring(callback(client, "/twilio/complete", fields).content)
     assert closing.find("Hangup") is not None
     assert "couldn't finish" not in closing.findtext("Say")
+    if action == "update_appointment_slot":
+        assert "Wednesday" in closing.findtext("Say")
+        assert "2:00 PM" in closing.findtext("Say")
 
 
 def test_invalid_signatures(client):

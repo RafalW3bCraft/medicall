@@ -4,7 +4,7 @@ services:
   medicall:
     build: .
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     environment:
       - APP_ENV=development
       - DATABASE_URL=sqlite+aiosqlite:////data/medicall.db
