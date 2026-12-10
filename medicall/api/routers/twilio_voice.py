@@ -1,6 +1,7 @@
 """Twilio-signed voice entry, Conversation Relay socket and spoken call outcome."""
 
 import os
+from datetime import datetime
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
@@ -16,7 +17,6 @@ from medicall.voice.agent import GREETING, RelayCall, demo_appointment
 router = APIRouter(prefix="/twilio")
 CLOSINGS = {
     "routine_complete": "Your demo visit is confirmed.",
-    "update_appointment_slot": "I've recorded Wednesday at two as your new demo appointment time.",
     "route_to_reception_queue": "I've added your rescheduling request to the demo reception queue.",
     "route_to_nurse_queue": (
         "I've sent this demo call for staff review. A clinician can answer medical questions."
@@ -63,6 +63,7 @@ async def answer(request: Request):
         connect.conversation_relay(
             url=origin().replace("https://", "wss://", 1) + "/twilio/relay",
             welcome_greeting=GREETING,
+            welcome_greeting_interruptible="speech",
             interruptible="speech",
         )
     else:
@@ -101,6 +102,21 @@ async def relay(socket: WebSocket):
             handoff_generator=HandoffGenerator(store.handoffs),
         )
         record = await engine.run(appointment)
+        # Apply only a completed, validated routine reschedule to the shared appointment.
+        # Completion TwiML and the private staff API read this same saved date/time.
+        if (
+            not record.error
+            and record.policy_decision
+            and record.policy_decision.workflow_action == "update_appointment_slot"
+            and record.call_result
+            and record.call_result.calle_status == "COMPLETED"
+            and record.call_result.intake
+            and record.call_result.intake.consent_given
+            and record.call_result.intake.call_completed
+            and (slot := record.call_result.intake.rescheduled_to)
+        ):
+            appointment.appointment_date = slot.date
+            appointment.appointment_time = slot.time
         store.workflows[record.id] = record
         if socket.client_state == WebSocketState.CONNECTED:
             await socket.send_json({"type": "end"})
@@ -117,10 +133,20 @@ async def complete(request: Request):
     message = FALLBACK
     if (
         record
+        and not record.error
         and record.policy_decision
         and (record.handoff_id or record.policy_decision.disposition == "ROUTINE")
     ):
         message = CLOSINGS.get(record.policy_decision.workflow_action, FALLBACK)
+        if record.policy_decision.workflow_action == "update_appointment_slot":
+            appointment = store.appointments.get(sid)
+            if appointment:
+                saved = datetime.fromisoformat(
+                    f"{appointment.appointment_date}T{appointment.appointment_time}"
+                )
+                day = f"{saved:%A}, {saved:%B} {saved.day}"
+                time = saved.strftime("%I:%M %p").lstrip("0")
+                message = f"I've recorded {day} at {time} as your new demo appointment time."
     response.say(message + " Goodbye.")
     response.hangup()
     return Response(str(response), media_type="application/xml")

@@ -176,7 +176,9 @@ class RelayCall:
                             intake.call_completed = True
                             result.calle_status = "COMPLETED"
                             break
-                    await self.socket.send_json({"type": "text", "token": question, "last": True})
+                    await self.socket.send_json(
+                        {"type": "text", "token": question, "last": True, "interruptible": True}
+                    )
         except (
             WebSocketDisconnect,
             TimeoutError,
