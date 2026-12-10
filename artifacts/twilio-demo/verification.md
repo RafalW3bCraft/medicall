@@ -7,7 +7,7 @@ or PR commits existed at fetch. Initial working tree was clean.
 
 ## Result
 
-Local verification PASS. Public hosting and real-phone acceptance NOT PERFORMED.
+Local verification and live NVIDIA NIM inference PASS. Public hosting and real-phone acceptance NOT PERFORMED.
 No deployed webhook or configured demo number was accessible in this session.
 Render and Twilio account setup is pending.
 Do not infer live acceptance from passing protocol simulations.
@@ -22,7 +22,7 @@ Do not infer live acceptance from passing protocol simulations.
   Render schema validation and the rebuilt image passed. Image ID
   `1c35cb19242ee83d2f95e16de5e67b467f8b60f952a1c5da17a6a3f9d9038422`.
   `uv run --env-file .env python -m eval.check_nim` is the separate live provider
-  check. Account credentials and the real phone checks are pending.
+  check. It passed with the local NVIDIA credential. Real phone checks are pending.
 - RED checkpoint `0556c1d` (local evidence commit `8d196cf`, identical tree): new regression tests added before production changes.
   `uv run pytest -q`: **16 failed, 60 passed, 3 skipped**. All 58 pre-existing
   tests passed; two new consent cases also passed. Intended failures covered
@@ -76,6 +76,21 @@ The container base image and uv image are pinned by verified digests in the
 Dockerfile. Image built during verification:
 `9e3bffcd7911d63c54e319be5878d80ac9e3c5c0f7737f99f52773e482e7bbf3`.
 
+## Live NVIDIA NIM verification
+
+On December 10, 2026 (America/New_York), `uv run --env-file .env python -m eval.check_nim` passed all four fictional prompts with the saved NVIDIA credential and the default Nemotron 3.5 Lightning model.
+
+A second check used local signed HTTP and WebSocket Relay simulation with live NVIDIA inference:
+
+| Check | Observed result |
+|---|---|
+| Accept consent and reschedule Monday to Wednesday | The private appointment saved Wednesday at 14:00. The closing TwiML said Wednesday at 2:00 PM. |
+| Report a fictional concern | The private handoff preserved the exact caller statement. The same public path returned 404. |
+| Interrupt a question | The reply advertised interruption. A synthetic interrupt and partial speech event did not advance the turn or cause an extra model request. |
+| Decline consent | The workflow finished without intake answers, transcript, handoff, or a model request. |
+
+The NVIDIA API requests were live. Twilio signatures used a local test secret, and WebSocket events came from an ASGI test client. Public Render HTTPS/WSS, the Twilio account token, real phone calls, and audible playback cutoff still need live acceptance.
+
 ## Test specification and phone/simulation distinction
 
 | Guarantee | Evidence | Medium | Result |
@@ -89,7 +104,7 @@ Dockerfile. Image built during verification:
 | Staff, outbound, docs, health and unrelated WebSockets are unavailable publicly, including with spoofed forwarding headers | `test_public_listener_hides_private_routes` | Public ASGI app plus built-container HTTP probes | PASS |
 | Hosted listener configs force workers=1 and bind staff to loopback | `test_listener_configuration`, TCP smoke | Config checks and real local process | PASS |
 | Render config selects port 8000 for one service and prompts for runtime credentials | `test_render_blueprint_keeps_one_public_service_and_prompts_for_secrets` | Local Blueprint test | PASS |
-| Public TLS/WSS proxy, real NVIDIA model access and actual telephone conversation | No deployed account/number connected | Real phone | NOT PERFORMED |
+| Public TLS/WSS proxy and actual telephone conversation | No deployed account/number connected | Real phone | NOT PERFORMED |
 | Audible interruption stops TTS immediately | Needs a real phone and Twilio media service | Real phone | NOT PERFORMED |
 | Two real fictional calls match private saved state/queue | Needs hosting, keys and configured number | Real phone | NOT PERFORMED |
 
@@ -119,8 +134,7 @@ Demo number: **not configured / not available**.
    compare private state, record redacted evidence and the actual public number.
    Leave PR #1 as a draft until a real call succeeds.
 
-No real hosting credentials or Twilio or model API secrets were accessed, committed or
-printed. ECC Chrome DevTools could not start because Google Chrome was absent;
+The live NVIDIA check used the ignored local `.env`. No credential values were committed or printed. ECC Chrome DevTools could not start because Google Chrome was absent;
 no browser-based account changes were made. This does not block local verification.
 
 ## Publishing evidence
