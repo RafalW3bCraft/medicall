@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 import os
 import time
 from datetime import UTC, datetime, timedelta
@@ -30,6 +31,10 @@ CHOICES = {
 COMMON = ["concern", "stop", "unclear"]
 NVIDIA_NIM_URL = "https://integrate.api.nvidia.com/v1/chat/completions"
 DEFAULT_NVIDIA_MODEL = "nvidia/nemotron-3.5-lightning-30b-a3b"
+PROMPT_TIMEOUT_SECONDS = 20
+CONSENT_REPROMPT = "May I save your answers for this demo? Say yes or no."
+
+logger = logging.getLogger(__name__)
 
 
 def demo_appointment(call_sid: str) -> Appointment:
@@ -97,6 +102,22 @@ class RelayCall:
     def __init__(self, socket: WebSocket, appointment: Appointment):
         self.socket = socket
         self.appointment = appointment
+        self.last_prompt_at: float | None = None
+
+    async def _receive_turn(self) -> dict | None:
+        # Use one deadline for the whole wait. Interim input and interrupt events
+        # cannot keep the call open or count as answers.
+        try:
+            async with asyncio.timeout(PROMPT_TIMEOUT_SECONDS):
+                while True:
+                    event = await self.socket.receive_json()
+                    if not isinstance(event, dict):
+                        raise ValueError("Invalid Conversation Relay event")
+                    kind = event.get("type")
+                    if kind == "error" or (kind == "prompt" and event.get("last") is True):
+                        return event
+        except TimeoutError:
+            return None
 
     async def execute(self, task: CallTask) -> CallResult:
         intake = IntakeResult(
@@ -111,16 +132,21 @@ class RelayCall:
         started = time.monotonic()
         stage = "consent"
         question = GREETING
+        reprompted = False
         try:
             async with httpx.AsyncClient(timeout=8) as client, asyncio.timeout(180):
                 while True:
-                    event = await self.socket.receive_json()
-                    if event.get("type") == "error":
+                    self.last_prompt_at = None
+                    event = await self._receive_turn()
+                    if event is not None and event.get("type") == "error":
                         break
-                    if event.get("type") != "prompt" or event.get("last") is not True:
-                        continue  # Twilio handles interruption of speech playback.
-                    speech = event["voicePrompt"].strip()
-                    if stage == "consent":
+                    if event is not None:
+                        self.last_prompt_at = time.monotonic()
+                    utterance = event.get("voicePrompt") if event is not None else None
+                    speech = utterance.strip() if isinstance(utterance, str) else ""
+                    prompt_stage = stage
+                    unclear = not speech
+                    if speech and stage == "consent":
                         answer = " ".join(speech.lower().strip(" .,!?").replace(",", " ").split())
                         if answer in {"yes", "yes please", "i agree", "yes i agree"}:
                             intake.consent_given = True
@@ -132,8 +158,8 @@ class RelayCall:
                             result.calle_status = "DECLINED"
                             break
                         else:
-                            question = "May I collect your answers for this demo? Say yes or no."
-                    else:
+                            unclear = True
+                    elif speech:
                         intent = await classify(client, stage, question, speech)
                         if intent == "stop":
                             result.intake = intake.model_copy(
@@ -175,9 +201,27 @@ class RelayCall:
                             intake.call_completed = True
                             result.calle_status = "COMPLETED"
                             break
+                        unclear = intent == "unclear"
+
+                    if unclear and reprompted:
+                        break
+                    reply = question
+                    if unclear:
+                        reply = (
+                            CONSENT_REPROMPT
+                            if stage == "consent"
+                            else f"Sorry, I didn't catch that. {question}"
+                        )
+                    reprompted = unclear
                     await self.socket.send_json(
-                        {"type": "text", "token": question, "last": True, "interruptible": True}
+                        {"type": "text", "token": reply, "last": True, "interruptible": True}
                     )
+                    if self.last_prompt_at is not None:
+                        logger.info(
+                            "Relay reply stage=%s final_prompt_to_reply_ms=%d",
+                            prompt_stage,
+                            (time.monotonic() - self.last_prompt_at) * 1000,
+                        )
         except (
             WebSocketDisconnect,
             TimeoutError,
@@ -189,4 +233,7 @@ class RelayCall:
         ):
             # Unfinished calls go through MediCall's failed-call review rule.
             pass
+        if result.calle_status == "FAILED" and not intake.consent_given:
+            result.intake = intake
+            result.calle_status = "CANCELED"
         return result

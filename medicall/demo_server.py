@@ -4,19 +4,33 @@ import asyncio
 import os
 import signal
 from contextlib import nullcontext
+from pathlib import Path
 
 import uvicorn
+from dotenv import dotenv_values
 
 from medicall.api.main import app as staff_app
 from medicall.api.public import app as public_app
 from medicall.api.routers.twilio_voice import origin
 
+RENDER_SECRET_FILE = Path("/etc/secrets/medicall.env")
+REQUIRED_SECRETS = ("TWILIO_AUTH_TOKEN", "NVIDIA_API_KEY")
+
 
 def validate_environment() -> None:
     origin()
-    for name in ("TWILIO_AUTH_TOKEN", "NVIDIA_API_KEY"):
-        if not os.getenv(name, "").strip():
+    missing = [name for name in REQUIRED_SECRETS if not os.getenv(name, "").strip()]
+    if not missing:
+        return
+    try:
+        mounted = dotenv_values(RENDER_SECRET_FILE, interpolate=False)
+    except OSError:
+        raise ValueError("Cannot read the Render runtime secret file") from None
+    for name in missing:
+        value = (mounted.get(name) or "").strip()
+        if not value:
             raise ValueError(f"Set {name} through the hosting provider's secret store")
+        os.environ[name] = value
 
 
 def server_configs() -> tuple[uvicorn.Config, uvicorn.Config]:

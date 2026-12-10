@@ -1,5 +1,6 @@
 """Hosting must share one store without publishing staff routes."""
 
+import os
 from pathlib import Path
 
 import pytest
@@ -61,11 +62,10 @@ def test_render_secret_file_supplies_only_missing_runtime_keys(tmp_path, monkeyp
     monkeypatch.setattr(demo_server, "RENDER_SECRET_FILE", secrets)
     monkeypatch.setenv("TWILIO_PUBLIC_ORIGIN", "https://voice.example.org")
     monkeypatch.setenv("TWILIO_AUTH_TOKEN", "explicit-environment-token")
-    monkeypatch.delenv("NVIDIA_API_KEY", raising=False)
     monkeypatch.delenv("PORT", raising=False)
     # Register a restoration for the missing key before the loader sets it.
     monkeypatch.setenv("NVIDIA_API_KEY", "")
     demo_server.validate_environment()
-    assert demo_server.os.environ["NVIDIA_API_KEY"] == "offline-nim"
-    assert demo_server.os.environ["TWILIO_AUTH_TOKEN"] == "explicit-environment-token"
-    assert "PORT" not in demo_server.os.environ
+    assert os.environ["NVIDIA_API_KEY"] == "offline-nim"
+    assert os.environ["TWILIO_AUTH_TOKEN"] == "explicit-environment-token"
+    assert "PORT" not in os.environ

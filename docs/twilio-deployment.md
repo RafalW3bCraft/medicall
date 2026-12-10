@@ -1,17 +1,18 @@
 # Host the fictional Twilio check-in demo
 
-Status: deployment configuration prepared; no live host or phone number verified.
+Status: deployment configuration prepared. Confirm the assigned URL and number
+in the verification evidence after rollout.
 Do not mark PR #1 ready until a real inbound call succeeds.
 
 ## Account connections needed
 
-- A Render workspace with billing enabled, permission to create a Blueprint, and
-  a GitHub connection that can read `RafalW3bCraft/medicall`.
+- A billing-enabled Render workspace with permission to create web services
+  and a GitHub connection that can read `RafalW3bCraft/medicall`.
 - The Twilio account/subaccount that owns a voice-capable number, permission to
   edit its incoming Voice webhook, and completed Conversation Relay onboarding.
 - An NVIDIA Build key with access to hosted Nemotron 3.5 Lightning or the
   model set by `NVIDIA_NIM_MODEL`. Store this key and the owning Twilio
-  account's auth token directly in the Render Dashboard. Keep secret values
+  account's auth token in Render. Keep secret values
   out of chat, GitHub, shell arguments, build arguments, and committed files.
 
 The app needs TWILIO_AUTH_TOKEN at runtime for signature checking; it does not
@@ -48,6 +49,70 @@ Supply an origin without a path or query. Keep the webhook URLs query-free.
 
 ## Deploy to Render
 
+Use the [official Render CLI](https://render.com/docs/cli). Run `render login`,
+authorize in the browser, and select the billing-enabled workspace. Then run:
+
+```bash
+render blueprints validate render.yaml
+render services --output json
+```
+
+Reuse the existing MediCall service if it matches the repo, branch, and Docker
+runtime. Confirm one Starter instance, `PORT=8000`, and automatic deploys off.
+On an existing service, add missing secrets in **Environment** before deploying.
+For a new service, use the following command from the repository root. It
+uses the ignored local `.env` and passes only a private file path to the CLI.
+
+```bash
+uv run python - <<'PY'
+import os
+import re
+import subprocess
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from dotenv import dotenv_values
+
+keys = ("TWILIO_AUTH_TOKEN", "NVIDIA_API_KEY")
+local = dotenv_values(".env", interpolate=False)
+values = {key: (local.get(key) or "").strip() for key in keys}
+if any(not re.fullmatch(r"[A-Za-z0-9_-]+", value) for value in values.values()):
+    raise SystemExit("Check both credentials in the ignored .env file.")
+with TemporaryDirectory(prefix="medicall-render-") as folder:
+    path = Path(folder) / "medicall.env"
+    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as secret:
+        secret.writelines(f"{key}={value}\n" for key, value in values.items())
+    result = subprocess.run(
+        ["render", "services", "create", "--name", "medicall-rafalw3bcraft-demo",
+         "--type", "web_service", "--runtime", "docker", "--plan", "starter",
+         "--num-instances", "1", "--auto-deploy=false", "--env-var", "PORT=8000",
+         "--repo", "https://github.com/RafalW3bCraft/medicall",
+         "--branch", "twilio-conversation-relay", "--secret-file", f"medicall.env:{path}",
+         "--output", "json"],
+        capture_output=True, text=True,
+    )
+if result.returncode != 0:
+    raise SystemExit("Render CLI creation failed. Check the workspace and Render Dashboard.")
+print("Render accepted creation. Verify the service ID and hostname with render services.")
+PY
+```
+
+Render mounts `medicall.env` at `/etc/secrets/medicall.env`. The app only reads
+the two expected keys and prefers nonempty environment settings. Keep the secret
+file out of the image build context. For either provisioning method, deploy the
+tested branch SHA and check the running service:
+
+```bash
+render deploys create <service-id> --commit <tested-sha> --wait --output text
+render services instances <service-id> --output json
+render ssh <service-id>
+```
+
+Use the SSH connection to the actual service instance. Render Shell in the
+dashboard is an alternative if SSH access is unavailable.
+
+### Dashboard alternative
+
 1. In the [Render Dashboard](https://dashboard.render.com/), choose **New →
    Blueprint**, connect GitHub, and select `RafalW3bCraft/medicall`. Choose
    `twilio-conversation-relay` and the root `render.yaml`.
@@ -72,6 +137,12 @@ in-memory store clears on restart. Keep manual scaling at one instance.
 ## Configure the number
 
 Complete [Conversation Relay onboarding](https://www.twilio.com/docs/voice/conversationrelay/onboarding).
+For CLI/API configuration, set `TWILIO_ACCOUNT_SID` and `TWILIO_PHONE_NUMBER`
+in the ignored local `.env`. Use the owning account's Auth Token and verify
+ownership, voice capability, and routing for that exact dedicated number before
+applying updates. Save its previous voice URL and method privately for rollback.
+An attached TwiML application or SIP trunk can override the number's webhook.
+
 In Twilio Console, select the intended number under Active Numbers. Set **A call
 comes in** to **Webhook**, method **HTTP POST**:
 

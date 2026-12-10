@@ -16,7 +16,9 @@ ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
 
-RUN useradd --create-home --uid 10001 app
+RUN groupadd --gid 1000 render-secrets \
+    && useradd --create-home --uid 10001 --groups render-secrets --shell /bin/bash app \
+    && install -d -m 0700 -o app -g app /home/app/.ssh
 USER app
 
 EXPOSE 8000

@@ -1,6 +1,9 @@
 """Twilio-signed voice entry, Conversation Relay socket and spoken call outcome."""
 
+import asyncio
+import logging
 import os
+import time
 from datetime import datetime
 from urllib.parse import urlsplit
 
@@ -15,6 +18,7 @@ from medicall.engine.handoff import HandoffGenerator
 from medicall.voice.agent import GREETING, RelayCall, demo_appointment
 
 router = APIRouter(prefix="/twilio")
+logger = logging.getLogger(__name__)
 CLOSINGS = {
     "routine_complete": "Your demo visit is confirmed.",
     "route_to_reception_queue": "I've added your rescheduling request to the demo reception queue.",
@@ -65,6 +69,7 @@ async def answer(request: Request):
             welcome_greeting=GREETING,
             welcome_greeting_interruptible="speech",
             interruptible="speech",
+            report_input_during_agent_speech="speech",
         )
     else:
         response.say("The MediCall demo is temporarily unavailable.")
@@ -88,16 +93,25 @@ async def relay(socket: WebSocket):
         return
     await socket.accept()
     try:
-        setup = await socket.receive_json()
-        sid = setup.get("callSid")
-        if setup.get("type") != "setup" or not sid or sid in store.appointments:
+        try:
+            async with asyncio.timeout(10):
+                setup = await socket.receive_json()
+        except (TimeoutError, ValueError):
+            await socket.close(code=1008)
+            return
+        sid = setup.get("callSid") if isinstance(setup, dict) else None
+        if not isinstance(sid, str) or not sid or setup.get("type") != "setup":
+            await socket.close(code=1008)
+            return
+        if sid in store.appointments:
             await socket.close(code=1008)
             return
 
         appointment = demo_appointment(sid)
         store.appointments[sid] = appointment
+        call = RelayCall(socket, appointment)
         engine = CoordinationEngine(
-            RelayCall(socket, appointment),
+            call,
             store.event_store,
             handoff_generator=HandoffGenerator(store.handoffs),
         )
@@ -120,6 +134,11 @@ async def relay(socket: WebSocket):
         store.workflows[record.id] = record
         if socket.client_state == WebSocketState.CONNECTED:
             await socket.send_json({"type": "end"})
+            if call.last_prompt_at is not None:
+                logger.info(
+                    "Relay completion final_prompt_to_end_ms=%d",
+                    (time.monotonic() - call.last_prompt_at) * 1000,
+                )
     except WebSocketDisconnect:
         pass
 
@@ -135,6 +154,11 @@ async def complete(request: Request):
         record
         and not record.error
         and record.policy_decision
+        and not (
+            record.call_result
+            and record.call_result.calle_status == "FAILED"
+            and not record.call_result.transcript
+        )
         and (record.handoff_id or record.policy_decision.disposition == "ROUTINE")
     ):
         message = CLOSINGS.get(record.policy_decision.workflow_action, FALLBACK)

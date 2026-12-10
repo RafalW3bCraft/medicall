@@ -31,12 +31,15 @@ No real patient data is part of this demo.
 - Both listeners run in one Python process with workers=1, ignoring inherited
   WEB_CONCURRENCY. Deploy one manually scaled Render Starter instance.
 - Token and model key are required at hosted startup and are entered in the
-  Render Dashboard. The Dockerfile never references either credential. The
-  build context excludes .env, Git metadata, local caches and token directories.
+  Render Dashboard or uploaded with the CLI as a private secret file. Only
+  the two expected keys can be loaded from the runtime mount. Explicit
+  environment values take precedence. The build context excludes the secret
+  file, .env, Git metadata, local caches and token directories.
 - Signatures use Render’s assigned URL or the explicit public origin. Missing
   or invalid signatures and altered queries fail. Forwarded hosts are ignored.
 - Explicitly interruptible TwiML and reply tokens preserve Twilio's audio
-  cancellation behavior; interim prompts never grant consent.
+  cancellation behavior. Interim prompts never grant consent or restart the
+  silence timer. A caller who has not consented leaves no staff handoff.
 - Saved appointment date/time and spoken closing agree for changed offers.
 - Failed/incomplete calls route to review, not a claimed completed booking.
 

@@ -158,21 +158,37 @@ def test_invalid_signatures(client):
             pass
 
 
-def test_unanswered_consent_prompt_repeats_once_and_closes(client, monkeypatch):
-    from medicall.voice import agent
-
-    monkeypatch.setattr(agent, "PROMPT_TIMEOUT_SECONDS", 0.05, raising=False)
+def test_unclear_consent_prompt_repeats_once_and_closes(client):
     sid = "CA" + uuid4().hex
     with client.websocket_connect("/twilio/relay", headers=signed(RELAY)) as ws:
         ws.send_json({"type": "setup", "callSid": sid})
         ws.send_json({"type": "prompt", "voicePrompt": "Maybe", "last": True})
         assert "Say yes or no" in ws.receive_json()["token"]
-        # Send another ambiguous answer so this also fails immediately on the old loop.
         ws.send_json({"type": "prompt", "voicePrompt": "Maybe", "last": True})
         assert ws.receive_json() == {"type": "end"}
     workflow = next(w for w in store.workflows.values() if w.appointment_id == sid)
     assert workflow.handoff_id is None
     assert not workflow.call_result.intake.consent_given
+
+
+def test_silence_before_consent_reprompts_once_without_intake(client, monkeypatch):
+    from medicall.voice import agent
+
+    async def classify(*_args):
+        pytest.fail("A silent caller has not consented to model processing")
+
+    monkeypatch.setattr(agent, "classify", classify)
+    monkeypatch.setattr(agent, "PROMPT_TIMEOUT_SECONDS", 0.05)
+    sid = "CA" + uuid4().hex
+    with client.websocket_connect("/twilio/relay", headers=signed(RELAY)) as ws:
+        ws.send_json({"type": "setup", "callSid": sid})
+        assert "Say yes or no" in ws.receive_json()["token"]
+        ws.send_json({"type": "prompt", "voicePrompt": "yes", "last": False})
+        assert ws.receive_json() == {"type": "end"}
+    workflow = next(w for w in store.workflows.values() if w.appointment_id == sid)
+    assert workflow.handoff_id is None
+    assert not workflow.call_result.intake.consent_given
+    assert not workflow.call_result.intake.patient_reports
 
 
 def test_ambiguous_reschedule_does_not_change_slot_or_claim_completion(client, monkeypatch):

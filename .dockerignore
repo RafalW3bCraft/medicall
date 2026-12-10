@@ -9,3 +9,4 @@
 !medicall/**
 **/__pycache__/
 **/*.pyc
+**/medicall.env

@@ -70,3 +70,18 @@ Runner: Python 3.13, uv.lock, pytest (pyproject.toml dev extra).
    `.env` fields for the user to fill and support a separate fictional model check.
 4. Verify provider request and response handling offline, then check the hosted
    model once the user saves the key. Keep real-phone evidence separate.
+
+## Render CLI and judge call rollout
+
+1. Open the CLI browser authorization for the billing-enabled Render workspace.
+   Reuse a service for this repo and branch if one exists. Otherwise create one
+   Starter Docker service and upload a private secret file containing only the
+   two runtime keys. Deploy the tested SHA with automatic deploys off.
+2. Make Conversation Relay forward speech during playback. Give the caller one
+   reprompt after silence or unclear input, and finish an incomplete call without
+   claiming a booking or a captured concern. Measure the server's reply latency.
+3. Check deployed signatures and private routes. Update the selected dedicated paid
+   Twilio number after confirming its current routing and saving rollback settings.
+4. Run the real-phone acceptance matrix and update PR #1. Keep the DID available
+   through the end of judging. The live rollout scope excludes the merge, video,
+   and Devpost submission.

@@ -14,6 +14,13 @@ Do not infer live acceptance from passing protocol simulations.
 
 ## Implementation and TDD evidence
 
+- Render CLI rollout: the RED checkpoint `d1c288c` produced 10 expected failures
+  for missing runtime secret-file support, explicit speech input during playback,
+  and the bounded consent reprompt. GREEN includes 84 tests passing and 3 opt-in
+  skips. All 11 evals, local TCP/WS isolation, and the live NVIDIA check pass.
+  The container starts as UID 10001 with a group-1000 read-only mounted secret
+  file. The public handoff path returned 404 and private health returned 200.
+  Local checks do not establish Render provisioning, Twilio routing or audible cutoff.
 - NVIDIA NIM migration: the original credential and provider contract failed
   ten targeted assertions after the tests were switched to NVIDIA credentials.
   With NIM configured, the full suite passed 80 tests with 3 opt-in live skips.
@@ -46,7 +53,7 @@ Do not infer live acceptance from passing protocol simulations.
 | Phase | Exact command or check | Result |
 |---|---|---|
 | Dependencies | `uv sync --frozen --extra dev` | PASS, 48 packages, uv 0.13.13 / local Python 3.13.5 |
-| Full tests | `uv run pytest -q` | PASS, 80 passed, 3 opt-in live CALL-E tests skipped |
+| Full tests | `uv run pytest -q` | PASS, 84 passed, 3 opt-in live CALL-E tests skipped |
 | Coverage | `uv run pytest -q --cov=medicall` | PASS, 83% overall (943 statements, 158 missed) |
 | Render Blueprint | Validate `render.yaml` using Render's published JSON schema | PASS |
 | Render image | Rebuild locked Docker image and run with `RENDER_EXTERNAL_URL` and dummy credentials | PASS, signed POST generates assigned WSS URL and callback, public staff path returns 404, private health responds |
