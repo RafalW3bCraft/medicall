@@ -150,6 +150,22 @@ def test_invalid_signatures(client):
             pass
 
 
+def test_render_assigned_url_drives_signatures_and_twiml(client, monkeypatch):
+    render_origin = "https://medicall-with-assigned-suffix.onrender.com"
+    monkeypatch.delenv("TWILIO_PUBLIC_ORIGIN")
+    monkeypatch.setenv("RENDER_EXTERNAL_URL", render_origin)
+    path = "/twilio/voice"
+    fields = {"CallSid": "CA-test"}
+    response = client.post(path, data=fields, headers=signed(render_origin + path, fields))
+    assert response.status_code == 200
+    connect = ElementTree.fromstring(response.content).find("Connect")
+    assert connect.attrib["action"] == f"{render_origin}/twilio/complete"
+    assert connect.find("ConversationRelay").attrib["url"] == (
+        "wss://medicall-with-assigned-suffix.onrender.com/twilio/relay"
+    )
+    assert client.post(path, data=fields, headers=signed(ORIGIN + path, fields)).status_code == 403
+
+
 def test_hangup_and_duplicate_setup(client):
     sid = "CA" + uuid4().hex
     with client.websocket_connect("/twilio/relay", headers=signed(RELAY)) as ws:
