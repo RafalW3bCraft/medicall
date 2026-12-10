@@ -14,13 +14,13 @@ Do not infer live acceptance from passing protocol simulations.
 
 ## Implementation and TDD evidence
 
-- RED checkpoint `8d196cf`: new regression tests added before production changes.
+- RED checkpoint `0556c1d` (local evidence commit `8d196cf`, identical tree): new regression tests added before production changes.
   `uv run pytest -q`: **16 failed, 60 passed, 3 skipped**. All 58 pre-existing
   tests passed; two new consent cases also passed. Intended failures covered
   missing hosting isolation/configuration and explicit interruption settings.
   The slot regression showed saved `2026-12-14 10:00` after the caller selected
   `2026-12-16 15:30`, proving the appointment was not updated.
-- GREEN checkpoint `f743264`: selected routine reschedules update the shared
+- GREEN checkpoint `6ba21c2` (local evidence commit `f743264`, identical tree): selected routine reschedules update the shared
   appointment; completion TwiML reads its saved date/time. Private appointment
   status exposes those fields. Hosted startup runs public-only Twilio and
   loopback staff apps in the same process with explicit one-worker configs.
@@ -108,3 +108,23 @@ Demo number: **not configured / not available**.
 No real hosting credentials or Twilio/OpenAI secrets were accessed, committed or
 printed. ECC Chrome DevTools could not start because Google Chrome was absent;
 no browser-based account changes were made. This does not block local verification.
+
+## Publishing evidence
+
+Native Git push had no GitHub credentials. The connected GitHub app published
+the four local commits as an ordered, fast-forward chain on the same branch.
+Every uploaded blob and every commit tree was verified against the local Git
+object SHA before updating the branch with an expected-head check. The app
+assigns commit metadata, so commit IDs differ while their source trees match:
+
+| Local evidence commit | Published counterpart | Stage |
+|---|---|---|
+| 8d196cf | 0556c1d | RED |
+| f743264 | 6ba21c2 | GREEN |
+| 0af367e | a76d70c | Hosting and evidence |
+| 53728d1 | 10272e3 | Smoke-check formatting |
+
+Original local checkpoints are preserved on the local backup branch
+`twilio-demo-ecc-local-checkpoints`. The working branch is synchronized to the
+published head after fetching. This publishing note is a subsequent docs-only
+commit. PR #1 remains a draft.
