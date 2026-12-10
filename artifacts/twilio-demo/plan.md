@@ -1,0 +1,61 @@
+# Twilio demo execution plan
+
+Date: 2026-12-10 (America/New_York).
+Repository: RafalW3bCraft/medicall, PR #1, twilio-conversation-relay.
+Fetched branch and PR head: 5a2abfb5c20d48c915dbeba49cd6803443e06eee.
+Initial working tree: clean; no local changes needed stashing.
+
+## ECC skills applied
+
+terminal-ops, github-ops, fastapi-patterns, tdd-workflow,
+deployment-patterns, security-review, verification-loop, agent-self-evaluation.
+Skill sources: installed ECC plugin 2.2.3, skills/<name>/SKILL.md.
+Artifacts: this plan, verification.md, security-review.md, self-evaluation.md;
+operator instructions: docs/twilio-deployment.md.
+Runner: Python 3.13, uv.lock, pytest (pyproject.toml dev extra).
+
+## Existing flow traced
+
+1. POST /twilio/voice validates the signature against TWILIO_PUBLIC_ORIGIN
+   plus the route and rejects query strings. It emits ConversationRelay TwiML
+   with interruptible speech and POST /twilio/complete as the action callback.
+2. /twilio/relay validates the signed handshake before accepting. A unique
+   setup.callSid creates a fictional next-Monday appointment and Wednesday slot.
+3. RelayCall implements the coordinator's phone port. Exact consent phrases
+   gate all model calls. OpenAI classifies post-consent turns using a strict
+   intent enum; application text supplies every spoken question.
+4. CoordinationEngine records transitions, validates intake, evaluates policy,
+   and uses HandoffGenerator(store.handoffs) for review outcomes. Forbidden
+   clinical wording remains available in the transcript when schema validation
+   rejects a PatientReport.
+5. Workflow results live in store.workflows. /twilio/complete validates its
+   signature and selects a closing from the saved disposition and handoff.
+6. /appointments and /handoffs are currently in the same full FastAPI app.
+   They must be reachable only through the private listener for hosting.
+
+## Acceptance and test targets
+
+- Simulated signed inbound call: yes -> move Monday -> accept Wednesday -> no
+  changes. Saved appointment and closing must match the selected date/time.
+- Simulated signed inbound call: yes -> fictional concern. Private queue detail
+  must preserve the caller's words.
+- Interrupt event and partial prompt must not advance consent or duplicate
+  playback; TwiML and reply tokens must explicitly enable interruption.
+  Actual TTS cutoff still requires a real phone.
+- Decline and withdrawal must leave no intake answers/transcript/handoff and
+  must not send declined answers to OpenAI.
+- Public listener exposes only /twilio/*, including signed WSS, and blocks staff,
+  docs, health, spoofed forwarding headers, and other WebSockets.
+- One process owns both listeners and the in-memory store. Private listener
+  binds only to loopback. Provider publishes only the public port over TLS.
+- Reproducible locked container; secrets supplied by provider secret store.
+
+## Execution sequence
+
+1. Required baseline: frozen sync, pytest, recorded eval.
+2. Add regression tests, run and commit RED evidence.
+3. Implement fixes and public/private serving; run and commit GREEN evidence.
+4. Add provider configuration, operator runbook, CI and review artifacts.
+5. Run final verification, push same branch, update draft PR with actual results.
+6. Deploy and verify live calls if account access becomes available; otherwise
+   document exact missing account connections. Never infer live acceptance.
