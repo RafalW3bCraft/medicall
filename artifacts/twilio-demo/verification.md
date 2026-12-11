@@ -9,7 +9,11 @@ or PR commits existed at fetch. Initial working tree was clean.
 
 Local verification and live NVIDIA NIM inference PASS. Public hosting and real-phone acceptance NOT PERFORMED.
 No deployed webhook or configured demo number was accessible in this session.
-Render and Twilio account setup is pending.
+Render CLI and Twilio REST authentication passed. The selected Render workspace
+has no services, and Blueprint validation returned `need_payment_info` for the
+Starter instance. Twilio confirmed the selected number is owned and voice-capable,
+but its account is active on a Trial, which blocks Conversation Relay. The current
+number routing is a webhook and was left unchanged.
 Do not infer live acceptance from passing protocol simulations.
 
 ## Implementation and TDD evidence

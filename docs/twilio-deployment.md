@@ -19,10 +19,11 @@ The app needs TWILIO_AUTH_TOKEN at runtime for signature checking; it does not
 need the account SID or a number to answer calls. Account access is needed to
 configure the number and perform real acceptance tests.
 
-Twilio Voice trial accounts restrict inbound and outbound calls to verified
-numbers. Use a verified personal phone for initial testing; upgrade the account
-and provision the intended voice number before giving it to arbitrary judges.
-See [Twilio Voice trial limits](https://www.twilio.com/docs/usage/trials/try-out-voice).
+Twilio Voice trials restrict calls to verified numbers and block
+`<ConversationRelay>`. Use an upgraded account and a dedicated voice-capable
+number for both real-phone acceptance and judge access. Verify the chosen number
+after upgrading, because Twilio can replace shared trial numbers on upgrade.
+See [Twilio Voice trial limits](https://www.twilio.com/docs/usage/trials/try-out-voice#blocked-verbs) and [Twilio trial numbers](https://www.twilio.com/docs/usage/trials#twilio-trial-numbers).
 
 ## One process, two listeners
 
