@@ -1,0 +1,19 @@
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
+services:
+  - type: web
+    name: medicall-rafalw3bcraft-demo
+    runtime: docker
+    branch: twilio-conversation-relay
+    dockerfilePath: ./Dockerfile
+    plan: starter
+    numInstances: 1
+    autoDeployTrigger: "off"
+    envVars:
+      - key: PORT
+        value: "8000"
+      - key: LOG_LEVEL
+        value: INFO
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: NVIDIA_API_KEY
+        sync: false

@@ -1,5 +1,69 @@
 # MediCall
 
+**Twilio Voice AI Hackathon · Track 1 · [MIT license](LICENSE)**
+
+Callers can rehearse a pre-visit check-in with a fictional clinic in English.
+Try confirming Monday's visit, moving it to Wednesday, or leaving a made-up
+concern for the demo nurse queue. Twilio Conversation Relay answers the phone,
+converts speech to text and plays interruptible replies. After explicit consent,
+NVIDIA NIM classifies each completed turn. MediCall controls the spoken
+questions, validates the intake and routes it through the same coordinator,
+policy engine and staff handoff queue used by the original outbound CALL-E flow.
+
+### Run the Twilio demo
+
+1. Install Python 3.13 and uv. Run `uv sync --frozen` and copy `.env.example`
+   to `.env`. Set `TWILIO_AUTH_TOKEN` to the number-owning account's auth token,
+   `NVIDIA_API_KEY` to a hosted NVIDIA NIM key, and `TWILIO_PUBLIC_ORIGIN` to
+   your public HTTPS origin (for example `https://voice.example.org`).
+   The default is `nvidia/nemotron-3.5-lightning-30b-a3b`. Generate a key from
+   its [NVIDIA Build page](https://build.nvidia.com/nvidia/nemotron-3.5-lightning-30b-a3b/build).
+   Run `uv run --env-file .env python -m eval.check_nim` to verify the NVIDIA key
+   and classifier with fictional prompts before connecting Twilio.
+2. Run `uv run --env-file .env python -m medicall.demo_server`.
+   This starts one worker process with a public listener on port 8000 exposing
+   only `/twilio/*` and the full staff API on **127.0.0.1:8001**. Both share the
+   same in-memory store. Use exactly one long-running instance; data resets on
+   restart. Forward only `/twilio/*` from the public HTTPS proxy to port 8000,
+   including WebSocket upgrades on `/twilio/relay`.
+   For example, with Caddy on the same host and DNS pointing to it:
+
+   ```caddyfile
+   voice.example.org {
+       reverse_proxy /twilio/* 127.0.0.1:8000
+   }
+   ```
+
+3. Complete [Conversation Relay onboarding](https://www.twilio.com/docs/voice/conversationrelay/onboarding).
+   On your voice-capable Twilio number, set **A call comes in** to **Webhook**,
+   **HTTP POST**, `https://YOUR-HOST/twilio/voice`. The app validates Twilio's
+   signatures on both callbacks and the WebSocket handshake.
+4. Dial that number. Say “yes”, then “I can't make Monday”, “Wednesday works”,
+   and “no changes”. Listen for the new time before the call ends. On a second
+   call, report a fictional concern after consent. Check the resulting card
+   privately with `curl 'http://127.0.0.1:8001/handoffs/?pending_only=true'`,
+   then open `/handoffs/{id}` to read the caller's words. The private
+   `/appointments/{CallSid}` response includes the saved appointment date/time;
+   the spoken reschedule closing uses those same values.
+   Twilio and the model provider may charge for live calls. This line uses
+   fictional appointments and never books a visit in a clinic system.
+
+For local protocol tests, run `uv run --extra dev pytest tests/integration/test_twilio_voice.py`.
+They exercise signed TwiML webhooks and WebSocket turns with simulated model
+responses. A real call also verifies telephone audio, live model access and
+public routing.
+
+For public hosting, use the Render Blueprint in `render.yaml` and the
+[deployment and account setup runbook](docs/twilio-deployment.md). Enter
+`TWILIO_AUTH_TOKEN` and `NVIDIA_API_KEY` directly in the Render Dashboard.
+The deployed app uses its assigned Render URL for Twilio signatures and callbacks.
+Twilio trial accounts restrict callers to verified numbers. A judge dialing
+from an unverified phone needs a number on an upgraded account.
+See [verification evidence](artifacts/twilio-demo/verification.md) for simulations
+and outstanding real-phone checks. PR #1 stays a draft until a real call succeeds.
+
+---
+
 **Pre-arrival care coordination powered by CALL-E.**
 
 MediCall turns the routine pre-arrival phone call into an auditable, structured

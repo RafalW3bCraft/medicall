@@ -1,0 +1,382 @@
+"""Exercise the real ASGI/Twilio protocol and workflow with an offline model endpoint."""
+
+import json
+from uuid import uuid4
+from xml.etree import ElementTree
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
+from twilio.request_validator import RequestValidator
+
+from medicall.api import store
+from medicall.api.main import app
+
+ORIGIN = "https://voice.example.org"
+RELAY = "wss://voice.example.org/twilio/relay"
+TOKEN = "test-signing-secret"
+
+
+def signed(url, params=None):
+    return {"X-Twilio-Signature": RequestValidator(TOKEN).compute_signature(url, params or {})}
+
+
+@pytest.fixture
+def client(monkeypatch):
+    monkeypatch.setenv("no_proxy", "*")  # The provider is stubbed entirely in process.
+    monkeypatch.setenv("TWILIO_AUTH_TOKEN", TOKEN)
+    monkeypatch.setenv("TWILIO_PUBLIC_ORIGIN", ORIGIN)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.setenv("NVIDIA_API_KEY", "offline-test-key")
+    monkeypatch.delenv("NVIDIA_NIM_MODEL", raising=False)
+    with TestClient(app) as client:
+        yield client
+
+
+def callback(client, path, fields):
+    return client.post(path, data=fields, headers=signed(ORIGIN + path, fields))
+
+
+@pytest.mark.parametrize(
+    "turns,action",
+    [
+        ([], "document_consent_decline"),
+        ([("I can make Monday", "confirm"), ("Nothing new", "no_changes")], "routine_complete"),
+        (
+            [
+                ("Can't do Monday", "reschedule"),
+                ("Two works", "take_slot"),
+                ("No changes", "no_changes"),
+            ],
+            "update_appointment_slot",
+        ),
+        (
+            [("Can I move it?", "reschedule"), ("Neither time works", "reception")],
+            "route_to_reception_queue",
+        ),
+        ([("My arm hurts", "concern")], "route_to_nurse_queue"),
+        ([("Do I need a prescription?", "concern")], "route_to_nurse_queue"),
+        ([("Monday works", "confirm"), ("Please stop", "stop")], "document_consent_decline"),
+        ([("Monday works", "model outage")], "route_to_nurse_queue"),
+    ],
+)
+def test_call_to_disposition(client, monkeypatch, turns, action):
+    sid = "CA" + uuid4().hex
+    fields = {"CallSid": sid}
+    xml = ElementTree.fromstring(callback(client, "/twilio/voice", fields).content)
+    relay = xml.find("./Connect/ConversationRelay")
+    assert relay.attrib["url"] == RELAY
+    assert relay.attrib["reportInputDuringAgentSpeech"] == "speech"
+    assert "Say yes or no" in relay.attrib["welcomeGreeting"]
+    assert xml.find("Connect").attrib["action"] == ORIGIN + "/twilio/complete"
+    model_inputs = []
+
+    async def post(_client, url, **kwargs):
+        body = kwargs["json"]
+        assert url == "https://integrate.api.nvidia.com/v1/chat/completions"
+        assert kwargs["headers"]["Authorization"] == "Bearer offline-test-key"
+        assert body["model"] == "nvidia/nemotron-3.5-lightning-30b-a3b"
+        assert body["stream"] is False
+        assert body["chat_template_kwargs"]["enable_thinking"] is False
+        speech = json.loads(body["messages"][-1]["content"])["answer"]
+        model_inputs.append(speech)
+        intent = dict(turns)[speech]
+        request = httpx.Request("POST", url)
+        if intent == "model outage":
+            return httpx.Response(503, request=request)
+        return httpx.Response(
+            200,
+            request=request,
+            json={"choices": [{"message": {"content": intent}}]},
+        )
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", post)
+    with client.websocket_connect("/twilio/relay", headers=signed(RELAY)) as ws:
+        ws.send_json({"type": "setup", "callSid": sid})
+        ws.send_json({"type": "prompt", "voicePrompt": "yes", "last": False})
+        ws.send_json({"type": "interrupt", "utteranceUntilInterrupt": "Welcome"})
+        ws.send_json({"type": "prompt", "voicePrompt": "maybe", "last": True})
+        assert "Say yes or no" in ws.receive_json()["token"]
+        ws.send_json({"type": "prompt", "voicePrompt": "yes" if turns else "no", "last": True})
+        for speech, _ in turns:
+            assert ws.receive_json()["type"] == "text"
+            ws.send_json({"type": "prompt", "last": True, "voicePrompt": speech})
+        assert ws.receive_json() == {"type": "end"}
+
+    assert model_inputs == [text for text, _ in turns]
+    outcome = client.get("/appointments/" + sid).json()
+    assert outcome["state"] == "COMPLETED"
+    assert outcome["workflow_action"] == action
+    if outcome["disposition"] == "HUMAN_REVIEW":
+        handoff = client.get("/handoffs/" + outcome["handoff_id"]).json()
+        assert handoff["workflow_action"] == action
+        if turns[-1][1] == "concern":
+            assert handoff["transcript_excerpt"] == turns[-1][0]
+    intake = store.workflows[outcome["workflow_id"]].call_result.intake
+    if action == "document_consent_decline":
+        assert not intake.consent_given and not intake.patient_reports
+        assert not intake.appointment_confirmed
+    if action == "update_appointment_slot":
+        assert intake.rescheduled_to == store.appointments[sid].alternative_slots[0]
+        assert store.appointments[sid].appointment_date == intake.rescheduled_to.date
+        assert store.appointments[sid].appointment_time == intake.rescheduled_to.time
+    closing = ElementTree.fromstring(callback(client, "/twilio/complete", fields).content)
+    assert closing.find("Hangup") is not None
+    if turns and turns[-1][1] == "model outage":
+        assert "couldn't finish" in closing.findtext("Say")
+    else:
+        assert "couldn't finish" not in closing.findtext("Say")
+    if action == "update_appointment_slot":
+        assert "Wednesday" in closing.findtext("Say")
+        assert "2:00 PM" in closing.findtext("Say")
+
+
+def test_invalid_signatures(client):
+    fields = {"CallSid": "CA-original"}
+    assert client.post("/twilio/voice", data=fields).status_code == 403
+    assert (
+        client.post(
+            "/twilio/complete",
+            data={"CallSid": "CA-tampered"},
+            headers=signed(ORIGIN + "/twilio/complete", fields),
+        ).status_code
+        == 403
+    )
+    with pytest.raises(WebSocketDisconnect):
+        with client.websocket_connect("/twilio/relay"):
+            pass
+    for path in ("/twilio/voice", "/twilio/complete"):
+        assert (
+            client.post(
+                path + "?changed=1", data=fields, headers=signed(ORIGIN + path, fields)
+            ).status_code
+            == 403
+        )
+    with pytest.raises(WebSocketDisconnect):
+        with client.websocket_connect("/twilio/relay?changed=1", headers=signed(RELAY)):
+            pass
+
+
+def test_unclear_consent_prompt_repeats_once_and_closes(client):
+    sid = "CA" + uuid4().hex
+    with client.websocket_connect("/twilio/relay", headers=signed(RELAY)) as ws:
+        ws.send_json({"type": "setup", "callSid": sid})
+        ws.send_json({"type": "prompt", "voicePrompt": "Maybe", "last": True})
+        assert "Say yes or no" in ws.receive_json()["token"]
+        ws.send_json({"type": "prompt", "voicePrompt": "Maybe", "last": True})
+        assert ws.receive_json() == {"type": "end"}
+    workflow = next(w for w in store.workflows.values() if w.appointment_id == sid)
+    assert workflow.handoff_id is None
+    assert not workflow.call_result.intake.consent_given
+
+
+def test_silence_before_consent_reprompts_once_without_intake(client, monkeypatch):
+    from medicall.voice import agent
+
+    async def classify(*_args):
+        pytest.fail("A silent caller has not consented to model processing")
+
+    monkeypatch.setattr(agent, "classify", classify)
+    monkeypatch.setattr(agent, "PROMPT_TIMEOUT_SECONDS", 0.05)
+    sid = "CA" + uuid4().hex
+    with client.websocket_connect("/twilio/relay", headers=signed(RELAY)) as ws:
+        ws.send_json({"type": "setup", "callSid": sid})
+        assert "Say yes or no" in ws.receive_json()["token"]
+        ws.send_json({"type": "prompt", "voicePrompt": "yes", "last": False})
+        assert ws.receive_json() == {"type": "end"}
+    workflow = next(w for w in store.workflows.values() if w.appointment_id == sid)
+    assert workflow.handoff_id is None
+    assert not workflow.call_result.intake.consent_given
+    assert not workflow.call_result.intake.patient_reports
+
+
+def test_ambiguous_reschedule_does_not_change_slot_or_claim_completion(client, monkeypatch):
+    sid, _ = rehearse_call(
+        client,
+        monkeypatch,
+        [("Move Monday", "reschedule"), ("Maybe", "unclear"), ("Still unsure", "unclear")],
+    )
+    status = client.get("/appointments/" + sid).json()
+    assert status["appointment_time"] == "10:00"
+    closing = ElementTree.fromstring(callback(client, "/twilio/complete", {"CallSid": sid}).content)
+    assert "couldn't finish" in closing.findtext("Say")
+
+
+def test_render_assigned_url_drives_signatures_and_twiml(client, monkeypatch):
+    render_origin = "https://medicall-with-assigned-suffix.onrender.com"
+    monkeypatch.delenv("TWILIO_PUBLIC_ORIGIN")
+    monkeypatch.setenv("RENDER_EXTERNAL_URL", render_origin)
+    path = "/twilio/voice"
+    fields = {"CallSid": "CA-test"}
+    response = client.post(path, data=fields, headers=signed(render_origin + path, fields))
+    assert response.status_code == 200
+    connect = ElementTree.fromstring(response.content).find("Connect")
+    assert connect.attrib["action"] == f"{render_origin}/twilio/complete"
+    assert connect.find("ConversationRelay").attrib["url"] == (
+        "wss://medicall-with-assigned-suffix.onrender.com/twilio/relay"
+    )
+    assert client.post(path, data=fields, headers=signed(ORIGIN + path, fields)).status_code == 403
+
+
+def test_hangup_and_duplicate_setup(client):
+    sid = "CA" + uuid4().hex
+    with client.websocket_connect("/twilio/relay", headers=signed(RELAY)) as ws:
+        ws.send_json({"type": "setup", "callSid": sid})
+        ws.send_json({"type": "prompt", "voicePrompt": "yes", "last": True})
+        assert ws.receive_json()["type"] == "text"
+        ws.close()
+    assert client.get("/appointments/" + sid).json()["workflow_action"] == "route_to_nurse_queue"
+    with client.websocket_connect("/twilio/relay", headers=signed(RELAY)) as ws:
+        ws.send_json({"type": "setup", "callSid": sid})
+        with pytest.raises(WebSocketDisconnect):
+            ws.receive_json()
+    assert sum(r.appointment_id == sid for r in store.workflows.values()) == 1
+
+
+def rehearse_call(client, monkeypatch, turns, consent="yes"):
+    """Fictional inbound call; only the model and telephone media are simulated."""
+    sid = "CA" + uuid4().hex
+    model_inputs = []
+
+    async def post(_client, url, **kwargs):
+        speech = json.loads(kwargs["json"]["messages"][-1]["content"])["answer"]
+        model_inputs.append(speech)
+        return httpx.Response(
+            200,
+            request=httpx.Request("POST", url),
+            json={"choices": [{"message": {"content": dict(turns)[speech]}}]},
+        )
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", post)
+    with client.websocket_connect("/twilio/relay", headers=signed(RELAY)) as ws:
+        ws.send_json({"type": "setup", "callSid": sid})
+        ws.send_json({"type": "prompt", "voicePrompt": consent, "last": True})
+        for speech, _ in turns:
+            reply = ws.receive_json()
+            assert reply["type"] == "text"
+            ws.send_json({"type": "prompt", "voicePrompt": speech, "last": True})
+        assert ws.receive_json() == {"type": "end"}
+    return sid, model_inputs
+
+
+def test_reschedule_closing_matches_saved_slot(client, monkeypatch):
+    from medicall.api.routers import twilio_voice
+
+    make_appointment = twilio_voice.demo_appointment
+
+    def appointment_with_different_offer(sid):
+        appointment = make_appointment(sid)
+        appointment.alternative_slots[0].time = "15:30"
+        appointment.alternative_slots[0].label = "Wednesday at three thirty in the afternoon"
+        return appointment
+
+    monkeypatch.setattr(twilio_voice, "demo_appointment", appointment_with_different_offer)
+    sid, _ = rehearse_call(
+        client,
+        monkeypatch,
+        [
+            ("I can't make Monday", "reschedule"),
+            ("Wednesday works", "take_slot"),
+            ("No changes", "no_changes"),
+        ],
+    )
+    appointment = store.appointments[sid]
+    slot = appointment.alternative_slots[0]
+    assert (appointment.appointment_date, appointment.appointment_time) == (slot.date, slot.time)
+    status = client.get("/appointments/" + sid).json()
+    assert (status["appointment_date"], status["appointment_time"]) == (slot.date, slot.time)
+    closing = ElementTree.fromstring(callback(client, "/twilio/complete", {"CallSid": sid}).content)
+    assert "Wednesday" in closing.findtext("Say")
+    assert "3:30 PM" in closing.findtext("Say")
+    assert "two" not in closing.findtext("Say")
+
+
+def test_interruptions_preserve_turn_and_enable_playback_cutoff(client):
+    sid = "CA" + uuid4().hex
+    xml = ElementTree.fromstring(callback(client, "/twilio/voice", {"CallSid": sid}).content)
+    relay = xml.find("./Connect/ConversationRelay")
+    assert relay.attrib["interruptible"] == "speech"
+    assert relay.attrib["welcomeGreetingInterruptible"] == "speech"
+    with client.websocket_connect("/twilio/relay", headers=signed(RELAY)) as ws:
+        ws.send_json({"type": "setup", "callSid": sid})
+        ws.send_json({"type": "prompt", "voicePrompt": "maybe", "last": True})
+        reply = ws.receive_json()
+        assert reply["interruptible"] is True
+        ws.send_json(
+            {
+                "type": "interrupt",
+                "utteranceUntilInterrupt": "May I",
+                "durationUntilInterruptMs": 200,
+            }
+        )
+        ws.send_json({"type": "prompt", "voicePrompt": "yes", "last": False})
+        ws.send_json({"type": "prompt", "voicePrompt": "no", "last": True})
+        # No replay of the interrupted question, nor consent from a partial prompt.
+        assert ws.receive_json() == {"type": "end"}
+    record = next(r for r in store.workflows.values() if r.appointment_id == sid)
+    assert record.policy_decision.workflow_action == "document_consent_decline"
+
+
+@pytest.mark.parametrize("withdraw", [False, True])
+def test_decline_or_withdrawal_saves_no_answers(client, monkeypatch, withdraw):
+    turns = [("Move Monday please", "reschedule"), ("Stop", "stop")] if withdraw else []
+    sid, model_inputs = rehearse_call(client, monkeypatch, turns, "yes" if withdraw else "no")
+    record = next(r for r in store.workflows.values() if r.appointment_id == sid)
+    intake = record.call_result.intake
+    assert intake.model_dump() == {
+        "appointment_confirmed": False,
+        "reschedule_requested": False,
+        "rescheduled_to": None,
+        "patient_reports": [],
+        "consent_given": False,
+        "call_completed": False,
+    }
+    assert record.call_result.transcript is None
+    assert record.handoff_id is None
+    assert not any(h.appointment_id == sid for h in store.handoffs.values())
+    assert model_inputs == [speech for speech, _ in turns]
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/",
+        "/health",
+        "/docs",
+        "/openapi.json",
+        "/appointments/",
+        "/handoffs/",
+        "/handoffs/?pending_only=true",
+        "/twilio/../handoffs/",
+    ],
+)
+def test_public_listener_hides_private_routes(client, path):
+    from medicall.api.public import app as public_app
+
+    with TestClient(public_app) as public:
+        response = public.get(path, headers={"X-Forwarded-For": "127.0.0.1"})
+        assert response.status_code == 404
+        assert public.post("/appointments/", json={}).status_code == 404
+        with pytest.raises(WebSocketDisconnect):
+            with public.websocket_connect("/handoffs/", headers=signed(RELAY)):
+                pass
+
+
+def test_public_call_creates_private_verbatim_staff_handoff(client, monkeypatch):
+    from medicall.api.public import app as public_app
+
+    statement = "For this fictional demo, my left wrist has been sore since yesterday."
+    with TestClient(public_app) as public:
+        assert public.post("/twilio/voice", data={"CallSid": "unsigned"}).status_code == 403
+        assert callback(public, "/twilio/voice", {"CallSid": "demo"}).status_code == 200
+        sid, _ = rehearse_call(public, monkeypatch, [(statement, "concern")])
+        closing = callback(public, "/twilio/complete", {"CallSid": sid})
+        assert "staff review" in ElementTree.fromstring(closing.content).findtext("Say")
+        assert public.get("/handoffs/?pending_only=true").status_code == 404
+    queue = client.get("/handoffs/?pending_only=true").json()
+    card = next(item for item in queue if item["appointment_id"] == sid)
+    detail = client.get("/handoffs/" + card["id"]).json()
+    assert detail["patient_reports"][0]["patient_statement"] == statement
+    assert detail["evidence"][0]["patient_statement"] == statement
+    assert detail["transcript_excerpt"] == statement

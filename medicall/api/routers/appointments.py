@@ -33,6 +33,8 @@ class AppointmentRequest(BaseModel):
 
 class WorkflowStatusResponse(BaseModel):
     appointment_id: str
+    appointment_date: str
+    appointment_time: str
     workflow_id: str
     state: str
     attempt_number: int
@@ -75,8 +77,11 @@ async def get_appointment_status(appointment_id: str) -> WorkflowStatusResponse:
 
 def _to_response(appointment_id: str, record) -> WorkflowStatusResponse:
     decision = record.policy_decision
+    appointment = app_store.appointments[appointment_id]
     return WorkflowStatusResponse(
         appointment_id=appointment_id,
+        appointment_date=appointment.appointment_date,
+        appointment_time=appointment.appointment_time,
         workflow_id=record.id,
         state=record.state.value,
         attempt_number=record.attempt_number,

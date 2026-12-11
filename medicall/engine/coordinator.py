@@ -187,38 +187,23 @@ class CoordinationEngine:
                 )
                 record = self._transition(record, WorkflowState.VALIDATION_FAILED)
                 record = self._transition(record, WorkflowState.HUMAN_REVIEW)
-                # Still produce a policy decision so callers can inspect it
+                decision = PolicyDecision(
+                    disposition="HUMAN_REVIEW",
+                    triggered_rules=["R07_validation_failed"],
+                    workflow_action="route_to_nurse_queue",
+                )
+            else:
+                self._emit(record, EventType.RESULT_VALIDATED, {})
+                record = self._transition(record, WorkflowState.POLICY_EVALUATION)
                 decision = self.policy_engine.evaluate(call_result)
-                record.policy_decision = decision
-                self._emit(record, EventType.POLICY_EVALUATED,
-                           {"disposition": decision.disposition,
-                            "triggered_rules": decision.triggered_rules})
-                break
+                record = self._transition(record, WorkflowState(decision.disposition))
 
-            self._emit(record, EventType.RESULT_VALIDATED, {})
-
-            # Evaluate policy
-            record = self._transition(record, WorkflowState.POLICY_EVALUATION)
-            decision: PolicyDecision = self.policy_engine.evaluate(call_result)
             record.policy_decision = decision
-
             self._emit(
                 record,
                 EventType.POLICY_EVALUATED,
-                {
-                    "disposition": decision.disposition,
-                    "triggered_rules": decision.triggered_rules,
-                },
+                {"disposition": decision.disposition, "triggered_rules": decision.triggered_rules},
             )
-
-            # Map disposition to state
-            disposition_state = {
-                "ROUTINE": WorkflowState.ROUTINE,
-                "HUMAN_REVIEW": WorkflowState.HUMAN_REVIEW,
-                "ESCALATION": WorkflowState.ESCALATION,
-            }.get(decision.disposition, WorkflowState.HUMAN_REVIEW)
-
-            record = self._transition(record, disposition_state)
 
             # Generate handoff if needed
             if decision.disposition in {"HUMAN_REVIEW", "ESCALATION"}:
