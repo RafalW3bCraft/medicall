@@ -553,3 +553,24 @@ def test_overlapping_calls_keep_concerns_and_closings_separate(client, monkeypat
 
     with TestClient(public_app) as public, ThreadPoolExecutor(max_workers=6) as pool:
         list(pool.map(call, range(6)))
+
+
+def test_public_demo_page_has_an_explicit_public_number(client, monkeypatch):
+    from medicall.api.public import app as public_app
+
+    monkeypatch.setenv("MEDICALL_PUBLIC_PAGE", "1")
+    monkeypatch.setenv("TWILIO_PHONE_NUMBER", "+15550100001")
+    monkeypatch.delenv("MEDICALL_DEMO_NUMBER", raising=False)
+    with TestClient(public_app) as public:
+        page = public.get("/")
+        assert page.status_code == 200
+        assert "offline" in page.text
+        assert "+15550100001" not in page.text
+        assert "offline-test-key" not in page.text
+        assert TOKEN not in page.text
+        monkeypatch.setenv("MEDICALL_DEMO_NUMBER", "+15550100002")
+        assert "tel:+15550100002" in public.get("/").text
+        monkeypatch.delenv("NVIDIA_API_KEY")
+        assert "tel:" not in public.get("/").text
+        assert public.get("/handoffs/").status_code == 404
+        assert public.post("/twilio/voice").status_code == 403

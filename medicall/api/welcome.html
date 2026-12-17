@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MediCall · Appointment check-in</title>
+  <style>
+    * { box-sizing: border-box }
+    body { margin: 0; background: #f4f8fc; color: #102c45; font: 17px/1.55 Inter, Arial, sans-serif }
+    header, main, footer { width: min(1110px, 88%); margin: auto }
+    header { padding: 36px 0; display: flex; gap: 11px; align-items: center;
+             font-size: 25px; font-weight: 700; letter-spacing: -1px }
+    .mark { width: 33px; height: 33px; background: #006b65; border-radius: 9px;
+            display: grid; place-items: center }
+    .mark::before { content: ""; height: 20px; width: 20px; border-radius: 3px;
+                    background: linear-gradient(white,white) center/6px 100% no-repeat,
+                                linear-gradient(white,white) center/100% 6px no-repeat }
+    main { display: grid; grid-template-columns: 1.25fr 1fr; gap: 8%; align-items: center;
+           min-height: 65vh; padding: 6vh 0 10vh }
+    h1 { font-size: clamp(44px,5.2vw,76px); line-height: 1.04; letter-spacing: -.055em;
+         font-weight: 600; margin: 0 0 25px; text-wrap: balance }
+    h1 span { color: #006b65 }
+    .intro { max-width: 455px; font-size: 19px; color: #475f74 }
+    .status { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600;
+              margin: 30px 0 0; color: #495e71 }
+    .status::before { content: ""; width: 9px; height: 9px; background: #a76413;
+                      border-radius: 50%; box-shadow: 0 0 0 4px #f7ead7 }
+    .call { display: inline-block; color: white; background: #006b65; padding: 14px 26px;
+            border-radius: 32px; text-decoration: none; font-weight: 600; margin-top: 8px }
+    .call:hover { background: #004945 }
+    article { background: white; border: 1px solid #dce7ef; padding: clamp(24px,3vw,40px);
+              border-radius: 28px; box-shadow: 0 20px 55px #1538550d }
+    h2 { font-size: 18px; letter-spacing: -.025em; margin: 0 0 28px }
+    .wave { display: flex; align-items: center; gap: 4px; height: 50px; margin-bottom: 32px }
+    .wave i { height: var(--h); background: #149689; border-radius: 6px; flex: 1 }
+    article p { padding: 14px 18px; margin: 14px 0; max-width: 91%; font-size: 16px;
+                border-radius: 18px 18px 18px 4px; background: #edf3f8 }
+    article .caller { margin-left: auto; width: fit-content; background: #006b65; color: white;
+                      border-radius: 18px 18px 4px 18px }
+    article p:last-child { margin-bottom: 0 }
+    footer { color: #526779; font-size: 14px; border-top: 1px solid #d7e2ec; padding: 24px 0 }
+    @media (max-width: 780px) {
+      main { grid-template-columns: 1fr; gap: 36px; padding: 18px 0 40px }
+      header { padding: 24px 0 }
+      .intro { font-size: 17px }
+    }
+  </style>
+</head>
+<body>
+  <header><span class="mark" aria-hidden="true"></span>MediCall</header>
+  <main>
+    <section>
+      <h1>Check in for your visit <span>by phone.</span></h1>
+      <p class="intro">Try a fictional appointment with MediCall’s AI assistant. Confirm your visit, choose a new time, or leave a message for the demo care team.</p>
+      <!-- contact -->
+    </section>
+    <article>
+      <h2>Sample call</h2>
+      <div aria-hidden="true" class="wave">
+        <i style="--h:8%"></i>
+        <i style="--h:16%"></i>
+        <i style="--h:10%"></i>
+        <i style="--h:24%"></i>
+        <i style="--h:34%"></i>
+        <i style="--h:12%"></i>
+        <i style="--h:10%"></i>
+        <i style="--h:20%"></i>
+        <i style="--h:40%"></i>
+        <i style="--h:64%"></i>
+        <i style="--h:45%"></i>
+        <i style="--h:80%"></i>
+        <i style="--h:100%"></i>
+        <i style="--h:66%"></i>
+        <i style="--h:45%"></i>
+        <i style="--h:22%"></i>
+        <i style="--h:40%"></i>
+        <i style="--h:52%"></i>
+        <i style="--h:18%"></i>
+        <i style="--h:12%"></i>
+        <i style="--h:20%"></i>
+        <i style="--h:16%"></i>
+        <i style="--h:32%"></i>
+        <i style="--h:52%"></i>
+        <i style="--h:78%"></i>
+        <i style="--h:96%"></i>
+        <i style="--h:68%"></i>
+        <i style="--h:38%"></i>
+        <i style="--h:54%"></i>
+        <i style="--h:28%"></i>
+        <i style="--h:24%"></i>
+        <i style="--h:40%"></i>
+        <i style="--h:56%"></i>
+        <i style="--h:34%"></i>
+        <i style="--h:18%"></i>
+        <i style="--h:25%"></i>
+        <i style="--h:14%"></i>
+        <i style="--h:18%"></i>
+        <i style="--h:10%"></i>
+        <i style="--h:8%"></i>
+      </div>
+      <p>Your demo visit is next Monday at ten AM. Can you make it?</p>
+      <p class="caller">Could we move it to Wednesday?</p>
+      <p>I can offer Wednesday at two in the afternoon. Does that work for you?</p>
+    </article>
+  </main>
+  <footer>Use made-up details only. This demo cannot book real appointments or provide medical advice.</footer>
+</body>
+</html>
