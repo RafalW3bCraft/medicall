@@ -7,8 +7,8 @@ implementation for production.
 
 from __future__ import annotations
 
-from medicall.core.events import InMemoryEventStore
-from medicall.core.models import Appointment, Handoff, WorkflowRecord
+from wadjet_tech.core.events import InMemoryEventStore
+from wadjet_tech.core.models import Appointment, Handoff, WorkflowRecord
 
 # Append-only event log
 event_store = InMemoryEventStore()

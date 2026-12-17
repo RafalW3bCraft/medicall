@@ -1,5 +1,5 @@
 """
-CoordinationEngine — orchestrates the full MediCall workflow.
+CoordinationEngine — orchestrates the full Wadjet Tech workflow.
 
 The engine drives state transitions, calls CALL-E via the port,
 records events, and delegates to the validator and policy engine.
@@ -12,19 +12,19 @@ import logging
 import uuid
 from typing import Any
 
-from medicall.core.events import Event, EventType, InMemoryEventStore
-from medicall.core.idempotency import derive_idempotency_key
-from medicall.core.models import (
+from wadjet_tech.core.events import Event, EventType, InMemoryEventStore
+from wadjet_tech.core.idempotency import derive_idempotency_key
+from wadjet_tech.core.models import (
     Appointment,
     CallTask,
     PolicyDecision,
     WorkflowRecord,
 )
-from medicall.core.state_machine import WorkflowState, assert_transition
-from medicall.engine.handoff import HandoffGenerator
-from medicall.engine.policy import PolicyEngine
-from medicall.engine.validator import ResultValidator
-from medicall.healthcare.goal_builder import build_goal
+from wadjet_tech.core.state_machine import WorkflowState, assert_transition
+from wadjet_tech.engine.handoff import HandoffGenerator
+from wadjet_tech.engine.policy import PolicyEngine
+from wadjet_tech.engine.validator import ResultValidator
+from wadjet_tech.healthcare.goal_builder import build_goal
 
 logger = logging.getLogger(__name__)
 
@@ -287,7 +287,7 @@ def _print_call_summary(appointment: Appointment, record: WorkflowRecord) -> Non
 
     divider = "─" * 56
     print(f"\n{divider}", flush=True)
-    print("  MediCall — Call Interaction Summary", flush=True)
+    print("  Wadjet Tech — Call Interaction Summary", flush=True)
     print(divider, flush=True)
     print(f"  Patient:     {appointment.patient_name}  ({appointment.patient_phone})", flush=True)
     print(f"  Clinic:      {appointment.clinic_name}", flush=True)

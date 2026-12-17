@@ -1,5 +1,5 @@
 """
-CALL-E call goal builder for MediCall.
+CALL-E call goal builder for Wadjet Tech.
 
 Constructs the goal string passed to CALL-E's plan_call.
 The goal encodes the conversation policy — what the agent collects,
@@ -8,7 +8,7 @@ what it never does (diagnose, advise), and how it handles edge cases.
 
 from __future__ import annotations
 
-from medicall.core.models import Appointment
+from wadjet_tech.core.models import Appointment
 
 _GOAL_TEMPLATE = """
 You are calling {patient_name} on behalf of {clinic_name} to confirm

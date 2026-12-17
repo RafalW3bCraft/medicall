@@ -1,5 +1,5 @@
 """
-Workflow state machine for MediCall.
+Workflow state machine for Wadjet Tech.
 
 All state transitions are explicit and deterministic.
 No LLM owns workflow state — transitions are driven by

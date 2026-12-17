@@ -1,5 +1,5 @@
 """
-FastAPI application for MediCall.
+FastAPI application for Wadjet Tech.
 """
 
 from __future__ import annotations
@@ -10,12 +10,12 @@ import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from medicall.api.routers import appointments, handoffs
+from wadjet_tech.api.routers import appointments, handoffs
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
 
 app = FastAPI(
-    title="MediCall",
+    title="Wadjet Tech",
     description="Pre-arrival care coordination powered by CALL-E",
     version="0.1.0",
 )
@@ -33,4 +33,4 @@ app.include_router(handoffs.router, prefix="/handoffs", tags=["handoffs"])
 
 @app.get("/health")
 async def health() -> dict:
-    return {"status": "ok", "service": "medicall"}
+    return {"status": "ok", "service": "wadjet-tech"}

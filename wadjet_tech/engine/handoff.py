@@ -8,7 +8,7 @@ information, provenance evidence, and the deterministic workflow disposition.
 
 from __future__ import annotations
 
-from medicall.core.models import Appointment, Handoff, WorkflowRecord
+from wadjet_tech.core.models import Appointment, Handoff, WorkflowRecord
 
 
 class HandoffGenerator:

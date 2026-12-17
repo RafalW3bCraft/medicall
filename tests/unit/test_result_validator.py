@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import pytest
 
-from medicall.core.models import CallResult, IntakeResult
-from medicall.engine.validator import ResultValidator
+from wadjet_tech.core.models import CallResult, IntakeResult
+from wadjet_tech.engine.validator import ResultValidator
 
 
 @pytest.fixture

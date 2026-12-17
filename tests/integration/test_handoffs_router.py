@@ -13,13 +13,13 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from medicall.api import store as app_store
-from medicall.api.main import app
-from medicall.api.routers.handoffs import _acknowledgements
-from medicall.calle.recorded_adapter import RecordedCallEAdapter
-from medicall.core.models import Appointment, AppointmentSlot
-from medicall.engine.coordinator import CoordinationEngine
-from medicall.engine.handoff import HandoffGenerator
+from wadjet_tech.api import store as app_store
+from wadjet_tech.api.main import app
+from wadjet_tech.api.routers.handoffs import _acknowledgements
+from wadjet_tech.calle.recorded_adapter import RecordedCallEAdapter
+from wadjet_tech.core.models import Appointment, AppointmentSlot
+from wadjet_tech.engine.coordinator import CoordinationEngine
+from wadjet_tech.engine.handoff import HandoffGenerator
 
 
 @pytest.fixture(autouse=True)

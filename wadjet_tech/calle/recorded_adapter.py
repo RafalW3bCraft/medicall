@@ -18,8 +18,8 @@ import json
 import logging
 from pathlib import Path
 
-from medicall.calle.real_adapter import _parse_status_content
-from medicall.core.models import CallResult, CallTask
+from wadjet_tech.calle.real_adapter import _parse_status_content
+from wadjet_tech.core.models import CallResult, CallTask
 
 logger = logging.getLogger(__name__)
 

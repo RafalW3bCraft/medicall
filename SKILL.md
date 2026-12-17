@@ -3,7 +3,7 @@ name: pre-arrival-coordination
 description: >
   Reusable CALL-E phone-work coordination pattern. Implements the full
   lifecycle: consent → goal-driven outbound call → structured result →
-  deterministic policy → human handoff. Demonstrated through MediCall
+  deterministic policy → human handoff. Demonstrated through Wadjet Tech
   as a pre-arrival care coordination system for healthcare clinics.
   Generalises to any domain requiring: outbound call → structured
   information → operational workflow action.
@@ -30,22 +30,22 @@ goal
 CALL-E is the **execution substrate** — this skill provides the
 **workflow intelligence** on top of it.
 
-## Reference Implementation: MediCall
+## Reference Implementation: Wadjet Tech
 
-MediCall applies this pattern to healthcare pre-arrival coordination:
+Wadjet Tech applies this pattern to healthcare pre-arrival coordination:
 
 - Calls patients before their appointment
 - Collects patient-reported changes (with consent)
 - Produces a structured handoff for clinic staff
 - Never makes a clinical decision — only operational routing
 
-See the [`medicall/`](.) directory for the full reference implementation.
+See the [`wadjet_tech/`](.) directory for the full reference implementation.
 
 ## Reusable Domains
 
 | Domain         | Use case                                  |
 |----------------|-------------------------------------------|
-| Healthcare     | Pre-arrival care coordination (MediCall)  |
+| Healthcare     | Pre-arrival care coordination (Wadjet Tech)  |
 | Field service  | Technician dispatch preparation           |
 | Logistics      | Delivery exception coordination           |
 | Insurance      | Claim information collection              |

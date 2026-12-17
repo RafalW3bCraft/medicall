@@ -1,13 +1,19 @@
-# MediCall
+# Wadjet Tech
+
+[Open wadjet.tech](https://wadjet.tech/) · [Try a check-in](https://wadjet.tech/practice) · [Application source](https://github.com/RafalW3bCraft/wadjet-tech/tree/twilio-conversation-relay) · [Setup and operations](https://github.com/RafalW3bCraft/wadjet-tech/blob/twilio-conversation-relay/docs/personal-reminders.md) · [MIT license](LICENSE)
+
+Wadjet Tech helps people remember an upcoming visit. Mira accepts a time by text or voice, asks for confirmation and can place a reminder call to an approved phone. A separate Twilio check-in explores consent, rescheduling and staff review with fictional appointments.
+
+**Release status** — The public application runs on the `twilio-conversation-relay` branch. The default branch contains the original CALL-E coordinator. Telephone delivery requires provider setup and verification. Keep real medical data out of this preview.
 
 **Pre-arrival care coordination powered by CALL-E.**
 
-MediCall turns the routine pre-arrival phone call into an auditable, structured
+Wadjet Tech turns the routine pre-arrival phone call into an auditable, structured
 coordination workflow. CALL-E places the call, collects patient-reported
 information with consent, and produces a human-review handoff — before the
 patient arrives.
 
-> **MediCall doesn't replace clinical judgment.  
+> **Wadjet Tech doesn't replace clinical judgment.
 > It makes the phone work around clinical care actionable before the patient arrives.**
 
 ---
@@ -28,14 +34,14 @@ ROUTINE / HUMAN_REVIEW / ESCALATION
 Staff handoff card     (evidence-linked, auditable, acknowledgeable)
 ```
 
-**CALL-E is the execution substrate. MediCall is the workflow intelligence.  
-The policy engine is deterministic — MediCall never makes a clinical decision.**
+**CALL-E is the execution substrate. Wadjet Tech is the workflow intelligence.
+The policy engine is deterministic — Wadjet Tech never makes a clinical decision.**
 
 ---
 
 ## Use Cases
 
-| Scenario | What CALL-E does | What MediCall does |
+| Scenario | What CALL-E does | What Wadjet Tech does |
 |---|---|---|
 | **Appointment confirmation** | Calls patient, asks if they plan to attend | Records confirmation, routes `ROUTINE → routine_complete` |
 | **Reschedule with new slot** | Offers alternative slots, records patient choice | Routes `ROUTINE → update_appointment_slot` |
@@ -77,8 +83,8 @@ Rules are evaluated in priority order — first match wins. `D` is always operat
 ## Setup
 
 ```bash
-git clone https://github.com/RafalW3bCraft/medicall.git
-cd medicall
+git clone https://github.com/RafalW3bCraft/wadjet-tech.git
+cd wadjet-tech
 
 # Create virtualenv and install all dependencies
 uv venv && source .venv/bin/activate
@@ -131,7 +137,7 @@ Each scenario prints a **Call Interaction Summary** to the console, then a pass/
 
 ```
 ────────────────────────────────────────────────────────
-  MediCall — Call Interaction Summary
+  Wadjet Tech — Call Interaction Summary
 ────────────────────────────────────────────────────────
   Patient:     Eval Patient  (+15550000099)
   Clinic:      Eval Clinic
@@ -149,7 +155,7 @@ Each scenario prints a **Call Interaction Summary** to the console, then a pass/
 
 Expected final tally:
 ```
-MediCall Eval Harness — Smoke Test (recorded scenarios)
+Wadjet Tech Eval Harness — Smoke Test (recorded scenarios)
 ──────────────────────────────────────────────────────
 ✓  001 — Confirm                           PASS
 ✓  002 — Reschedule                        PASS
@@ -208,7 +214,7 @@ Full workflow console output:
    → Terminal: COMPLETED
 
 ────────────────────────────────────────────────────────
-  MediCall — Call Interaction Summary
+  Wadjet Tech — Call Interaction Summary
 ────────────────────────────────────────────────────────
   Patient:     Jane Smith  (+15550100001)
   Clinic:      City Medical Centre
@@ -306,7 +312,7 @@ export PATH="$HOME/.npm-global/bin:$PATH"
 calle auth status   # must show usable: true
 
 source .venv/bin/activate
-uvicorn medicall.api.main:app --reload
+uvicorn wadjet_tech.api.main:app --reload
 ```
 
 **Available endpoints:**
@@ -384,7 +390,7 @@ curl -s -X PATCH http://localhost:8000/handoffs/<handoff-id>/acknowledge \
 **Health check:**
 ```bash
 curl -s http://localhost:8000/health
-# → {"status":"ok","service":"medicall"}
+# → {"status":"ok","service":"wadjet-tech"}
 ```
 
 ---
@@ -425,8 +431,8 @@ All tunable via `.env` (copy `.env.example` to `.env`):
 ## Architecture
 
 ```
-medicall/
-├── medicall/
+wadjet-tech/
+├── wadjet_tech/
 │   ├── calle/
 │   │   ├── real_adapter.py      CALL-E CLI subprocess — call start + poll + activity print
 │   │   └── recorded_adapter.py  Test replay adapter — same production parser, no network
@@ -496,7 +502,7 @@ acceptance tests — a structured summary is printed to stdout:
 
 ```
 ────────────────────────────────────────────────────────
-  MediCall — Call Interaction Summary
+  Wadjet Tech — Call Interaction Summary
 ────────────────────────────────────────────────────────
   Patient:     Jane Smith  (+15550100001)
   Clinic:      City Medical Centre
@@ -529,7 +535,7 @@ only the transport layer (subprocess vs. fixture file) differs.
 - **Skill file:** [`SKILL.md`](./SKILL.md) — reusable `pre-arrival-coordination` pattern
 - **Account email:** *(provided in submission)*
 
-See [`submission.md`](./submission.md) for the full submission checklist and live call records.  
+See [`submission.md`](./submission.md) for the full submission checklist and live call records.
 See [`presentation.md`](./presentation.md) for judging criteria answers.
 
 ---

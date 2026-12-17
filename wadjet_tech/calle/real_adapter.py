@@ -47,14 +47,14 @@ import shutil
 from datetime import datetime
 from pathlib import Path
 
-from medicall.core.models import (
+from wadjet_tech.core.models import (
     AppointmentSlot,
     CallResult,
     CallTask,
     IntakeResult,
     PatientReport,
 )
-from medicall.core.state_machine import CALLE_TERMINAL_STATUSES
+from wadjet_tech.core.state_machine import CALLE_TERMINAL_STATUSES
 
 logger = logging.getLogger(__name__)
 
@@ -242,7 +242,7 @@ class RealCallEAdapter:
             )
 
         # Normalize status: CALL-E CLI may return "NO ANSWER" (space) but the canonical
-        # form used throughout MediCall is "NO_ANSWER" (underscore).
+        # form used throughout Wadjet Tech is "NO_ANSWER" (underscore).
         current_status = current_status.upper().replace(" ", "_")
         status_content["status"] = current_status
 
@@ -384,7 +384,7 @@ def _parse_status_content(run_id: str, content: dict) -> CallResult:
       }
 
     Status normalisation: the CLI may return "NO ANSWER" (space) while the
-    canonical form used throughout MediCall is "NO_ANSWER" (underscore).
+    canonical form used throughout Wadjet Tech is "NO_ANSWER" (underscore).
     """
     status = (content.get("status") or "FAILED").upper().replace(" ", "_")
     result_block: dict = content.get("result") or {}

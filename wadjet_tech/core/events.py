@@ -1,5 +1,5 @@
 """
-Append-only event store for MediCall.
+Append-only event store for Wadjet Tech.
 
 Events are the source of truth. Current state is derived from the event log.
 This gives us: auditability, replay, idempotency, and debugging for free.

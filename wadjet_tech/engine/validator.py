@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 
-from medicall.core.models import CallResult
+from wadjet_tech.core.models import CallResult
 
 # Patterns that must never appear in result fields.
 # Agent deflection phrases ("I'm not in a position to give medical advice",

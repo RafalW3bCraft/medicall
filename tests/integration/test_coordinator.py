@@ -9,12 +9,12 @@ from __future__ import annotations
 
 import pytest
 
-from medicall.calle.recorded_adapter import RecordedCallEAdapter
-from medicall.core.events import InMemoryEventStore
-from medicall.core.models import Appointment, AppointmentSlot
-from medicall.core.state_machine import WorkflowState
-from medicall.engine.coordinator import CoordinationEngine
-from medicall.healthcare.goal_builder import build_goal
+from wadjet_tech.calle.recorded_adapter import RecordedCallEAdapter
+from wadjet_tech.core.events import InMemoryEventStore
+from wadjet_tech.core.models import Appointment, AppointmentSlot
+from wadjet_tech.core.state_machine import WorkflowState
+from wadjet_tech.engine.coordinator import CoordinationEngine
+from wadjet_tech.healthcare.goal_builder import build_goal
 
 
 def _make_appointment(**kwargs) -> Appointment:

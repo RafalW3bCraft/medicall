@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import logging
 
-from medicall.core.models import CallResult, EvidenceItem, PolicyDecision
+from wadjet_tech.core.models import CallResult, EvidenceItem, PolicyDecision
 
 logger = logging.getLogger(__name__)
 

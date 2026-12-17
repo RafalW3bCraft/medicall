@@ -1,5 +1,5 @@
 """
-Domain models for MediCall.
+Domain models for Wadjet Tech.
 
 All models use Pydantic v2 for runtime validation.
 Forbidden fields (diagnosis, clinical_recommendation, etc.) are
@@ -14,7 +14,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from medicall.core.state_machine import WorkflowState
+from wadjet_tech.core.state_machine import WorkflowState
 
 # ─── Appointment ──────────────────────────────────────────────────────────────
 
@@ -83,7 +83,7 @@ class PatientReport(BaseModel):
             if word in lower:
                 raise ValueError(
                     f"Patient report contains forbidden clinical language: '{word}'. "
-                    "MediCall records patient statements only — it does not diagnose."
+                    "Wadjet Tech records patient statements only — it does not diagnose."
                 )
         return v
 
@@ -121,7 +121,7 @@ class IntakeResult(BaseModel):
         if present:
             raise ValueError(
                 f"IntakeResult contains forbidden clinical fields: {present}. "
-                "MediCall is not a diagnostic system."
+                "Wadjet Tech is not a diagnostic system."
             )
         return values
 

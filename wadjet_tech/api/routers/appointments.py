@@ -10,11 +10,11 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from medicall.api import store as app_store
-from medicall.calle.real_adapter import RealCallEAdapter
-from medicall.core.models import Appointment, AppointmentSlot
-from medicall.engine.coordinator import CoordinationEngine
-from medicall.engine.handoff import HandoffGenerator
+from wadjet_tech.api import store as app_store
+from wadjet_tech.calle.real_adapter import RealCallEAdapter
+from wadjet_tech.core.models import Appointment, AppointmentSlot
+from wadjet_tech.engine.coordinator import CoordinationEngine
+from wadjet_tech.engine.handoff import HandoffGenerator
 
 router = APIRouter()
 

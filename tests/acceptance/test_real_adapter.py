@@ -1,5 +1,5 @@
 """
-Acceptance tests for MediCall — real outbound CALL-E calls.
+Acceptance tests for Wadjet Tech — real outbound CALL-E calls.
 
 These tests place REAL outbound phone calls via the `calle` CLI.
 They are SKIPPED by default and ONLY run when both env vars are set:
@@ -55,14 +55,14 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from medicall.calle.real_adapter import RealCallEAdapter, _find_calle_binary
-from medicall.core.events import InMemoryEventStore
-from medicall.core.idempotency import derive_idempotency_key
-from medicall.core.models import Appointment, AppointmentSlot, CallTask
-from medicall.core.state_machine import CALLE_TERMINAL_STATUSES, WorkflowState
-from medicall.engine.coordinator import CoordinationEngine
-from medicall.engine.handoff import HandoffGenerator
-from medicall.healthcare.goal_builder import build_goal
+from wadjet_tech.calle.real_adapter import RealCallEAdapter, _find_calle_binary
+from wadjet_tech.core.events import InMemoryEventStore
+from wadjet_tech.core.idempotency import derive_idempotency_key
+from wadjet_tech.core.models import Appointment, AppointmentSlot, CallTask
+from wadjet_tech.core.state_machine import CALLE_TERMINAL_STATUSES, WorkflowState
+from wadjet_tech.engine.coordinator import CoordinationEngine
+from wadjet_tech.engine.handoff import HandoffGenerator
+from wadjet_tech.healthcare.goal_builder import build_goal
 
 # ── Guard: skip unless explicitly opted in ────────────────────────────────────
 
@@ -219,7 +219,7 @@ async def test_real_full_workflow() -> None:
     """
     Full production flow acceptance test.
 
-    Runs the complete MediCall workflow stack end-to-end with a real outbound call:
+    Runs the complete Wadjet Tech workflow stack end-to-end with a real outbound call:
       CoordinationEngine → RealCallEAdapter → CALL-E CLI → live phone call
       → ResultValidator → PolicyEngine → HandoffGenerator (if needed)
       → WorkflowRecord → console call summary

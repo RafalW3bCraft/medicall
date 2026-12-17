@@ -13,8 +13,8 @@ from datetime import UTC, datetime
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
-from medicall.api import store as app_store
-from medicall.core.models import Handoff
+from wadjet_tech.api import store as app_store
+from wadjet_tech.core.models import Handoff
 
 router = APIRouter()
 
