@@ -3,7 +3,7 @@
 import os
 from urllib.parse import urlparse
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 if (
     not os.environ.get("WADJET_TEST_DSN")
@@ -50,7 +50,16 @@ with sync_playwright() as p:
         page.locator(".slot").wait_for()
         click("Call me now")
         page.get_by_text("Phone verification", exact=True).wait_for()
-        click("Open settings")
+        page.get_by_role("button", name="Open settings").press("Enter")
+        expect(page.locator("#title")).to_have_text("Settings")
+        expect(page.locator("#title")).to_be_focused(timeout=4500)
+        page.keyboard.press("Tab")
+        expect(page.locator("#close")).to_be_focused()
+        page.keyboard.press("Tab")
+        expect(page.get_by_label("Your phone number")).to_be_focused()
+        page.keyboard.press("Escape")
+        expect(page.locator("#call")).to_be_focused()
+        click("Settings")
         field("Your phone number", "+14155550" + str(width).zfill(4))
         click("Save phone number")
         page.get_by_text("Number saved.").wait_for()

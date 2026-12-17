@@ -110,7 +110,13 @@
     $("error").textContent = "";
     $("title").textContent = title;
     box.replaceChildren(...items);
-    if (!panel.open) panel.showModal();
+    if (!panel.open) {
+      panel.showModal();
+    } else {
+      // The previous control was removed. Announce the new view before its controls.
+      $("title").tabIndex = -1;
+      $("title").focus({ preventScroll: true });
+    }
     panel.scrollTop = 0;
   }
   function field(label, type = "text", value = "", opts = {}) {
