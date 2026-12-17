@@ -378,6 +378,40 @@ def test_media_validation_and_review(users, monkeypatch):
     assert send(c, "me")["visit"] is None
 
 
+def test_vision_incomplete_dates_and_errors(monkeypatch):
+    from fastapi import HTTPException
+
+    from wadjet_tech.api import media
+
+    monkeypatch.setenv("NVIDIA_API_KEY", secrets.token_hex(32))
+    monkeypatch.setenv("WADJET_VISION_MODEL", "test")
+    good = "2030-01-26T14:45"
+    results = iter(
+        [
+            result("https://test.invalid", 202),
+            result(
+                "https://test.invalid", 200, choices=[{"message": {"content": "2030-02-30T00:00"}}]
+            ),
+            result(
+                "https://test.invalid",
+                200,
+                choices=[{"message": {"content": good}, "finish_reason": "length"}],
+            ),
+            result(
+                "https://test.invalid",
+                200,
+                choices=[{"message": {"content": "<think>skip</think>" + good}}],
+            ),
+        ]
+    )
+    monkeypatch.setattr(media.httpx, "post", lambda *args, **kwargs: next(results))
+    for code in [503, 422, 422]:
+        with pytest.raises(HTTPException) as err:
+            media.image_time(b"image")
+        assert err.value.status_code == code
+    assert media.image_time(b"image") == {"visit": good}
+
+
 def test_speech_uses_provider_then_requests_deletion(users, monkeypatch):
     import base64
 
