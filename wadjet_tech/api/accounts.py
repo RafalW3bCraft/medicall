@@ -12,6 +12,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path
+from typing import LiteralString, Never, cast
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import httpx
@@ -21,7 +22,7 @@ from argon2.exceptions import VerificationError
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
-from psycopg.rows import dict_row
+from psycopg.rows import DictRow, dict_row
 from starlette.concurrency import run_in_threadpool
 from twilio.twiml.voice_response import VoiceResponse
 
@@ -43,7 +44,7 @@ ACTIONS = ("reminder", "show", "call", "settings", "activity", "help", "unclear"
 CALLE = "https://api.heycall-e.com/v2/calls"
 
 
-def fail(code, detail):
+def fail(code, detail) -> Never:
     raise HTTPException(code, detail)
 
 
@@ -60,7 +61,7 @@ def connection():
     url = os.getenv("WADJET_DATABASE_URL", "")
     if not url.startswith(("postgresql://", "postgres://")):
         fail(503, "Account storage is not connected yet.")
-    with psycopg.connect(
+    with psycopg.Connection[DictRow].connect(
         url, connect_timeout=6, row_factory=dict_row, prepare_threshold=None
     ) as db:
         yield db
@@ -70,7 +71,7 @@ def connection():
 def initialize(identity):
     with connection() as db:
         db.execute("SELECT pg_advisory_xact_lock(779384201)")
-        db.execute(DDL)
+        db.execute(cast(LiteralString, DDL))  # Bundled static schema, no interpolation.
         name = os.getenv("WADJET_ADMIN_USERNAME", "").lower()
         password = os.getenv("WADJET_ADMIN_PASSWORD", "")
         if (
@@ -242,6 +243,10 @@ def summary(u):
     }
 
 
+def visit_stamp(u):
+    return u["visit"].astimezone(UTC).isoformat() if u["visit"] else None
+
+
 def state(db, u):
     notices = db.execute(
         "SELECT message,delivery,created,due FROM wadjet_notices WHERE uid=%s "
@@ -271,7 +276,7 @@ def state(db, u):
         "delivery": alerts.ready(),
         "media": media.available(),
         "trial_test": bool(u["admin"] and configured(os.getenv("WADJET_TRIAL_TARGET_HASH"))),
-        "visit": u["visit"].isoformat() if u["visit"] else None,
+        "visit": visit_stamp(u),
         "zone": u["zone"],
         "calls": calls,
         "platform": platform_ready(),
@@ -345,7 +350,8 @@ def admin(db, u, action, data):
             fail(400, "Confirm ownership of this number first.")
         db.execute(
             "UPDATE mc_users SET credits=%s,seconds=%s,approved=%s,plan=%s,disabled=%s,"
-            "paid=%s,receipt=%s,revision=revision+1 WHERE id=%s",
+            "paid=%s,receipt=%s,revision=revision+1,"
+            "allowance_version=allowance_version+1 WHERE id=%s",
             (credits, seconds, approved, plan, disabled, paid, receipt, uid),
         )
     else:
@@ -363,6 +369,10 @@ def admin(db, u, action, data):
 
 def update(db, u, action, data):
     uid = u["id"]
+    if action in ("visit", "clear-visit") and "previous_visit" in data:
+        current = visit_stamp(u)
+        if data["previous_visit"] != current:
+            fail(409, "Reminder changed elsewhere. Refresh the page before editing.")
     if action.startswith("email-"):
         throttle()
         return alerts.settings(db, u, action, data)
@@ -435,6 +445,8 @@ def update(db, u, action, data):
             if parsed.tzinfo or parsed.second or parsed.microsecond:
                 raise ValueError()
             when = parsed.replace(tzinfo=ZoneInfo(zone))
+            if when.utcoffset() != when.replace(fold=1).utcoffset():
+                fail(400, "That time is skipped or repeated by a clock change. Choose another.")
             if when.astimezone(UTC).astimezone(when.tzinfo) != when or when <= datetime.now(UTC):
                 raise ValueError()
         except (KeyError, TypeError, ValueError, ZoneInfoNotFoundError, OverflowError):
@@ -603,7 +615,7 @@ def call(request, action, data):
             if not trial and (not u["visit"] or u["visit"] <= datetime.now(UTC)):
                 fail(409, "Set a future reminder first.")
             if not trial and (
-                data.get("visit") != u["visit"].isoformat() or data.get("revision") != u["revision"]
+                data.get("visit") != visit_stamp(u) or data.get("revision") != u["revision"]
             ):
                 fail(409, "Settings changed. Refresh before calling.")
             if db.execute(
@@ -635,6 +647,8 @@ def call(request, action, data):
                     else None,
                 ),
             ).fetchone()
+            if record is None:
+                fail(503, "Could not reserve this call.")
             record["trial"] = trial
         elif not record:
             fail(404, "Unknown call.")
@@ -690,8 +704,9 @@ def call(request, action, data):
         if rejected and record["provider"] == "twilio":
             db.execute(
                 "UPDATE mc_users SET credits=credits+1,revision=revision+1 WHERE id=%s "
-                "AND revision=%s",
-                (u["id"], u["revision"] + 1),
+                "AND allowance_version=%s AND credits < "
+                "CASE WHEN plan='premium' THEN 10000 ELSE 3 END",
+                (u["id"], u["allowance_version"]),
             )
         db.execute(
             "UPDATE mc_calls SET status=%s,remote=%s WHERE id=%s AND uid=%s",
@@ -704,6 +719,12 @@ def call(request, action, data):
 
 def run(request, action, data):
     initialize(digest(os.getenv("WADJET_DATABASE_URL", "")))
+    # The origin cookie is shared across tabs. A stale tab must never apply its form
+    # to the new account. This tag is informational and cannot authenticate a user.
+    session_tag = digest("tab:" + request.cookies.get(COOKIE, ""))
+    expected = request.headers.get("x-wadjet-session")
+    if expected is not None and expected != session_tag:
+        fail(401, "Account changed in another tab. Reload to continue.")
     if action in ("register", "login"):
         if not HASH_SLOTS.acquire(blocking=False):
             fail(429, "Sign-in busy. Please retry shortly.")
@@ -728,7 +749,7 @@ def run(request, action, data):
             return result
         u = member(db, request, action != "me")
         if action == "me":
-            return response(state(db, u))
+            return response({**state(db, u), "session_tag": session_tag})
         return response(update(db, u, action, {**data, "_token": token}))
 
 
@@ -756,6 +777,8 @@ async def account(action: str, request: Request):
     except (json.JSONDecodeError, UnicodeError, RecursionError):
         fail(400, "Invalid request.")
     except psycopg.errors.UniqueViolation:
+        if action == "email-confirm":
+            fail(409, "That address cannot be linked. Check your account or try another.")
         fail(409, "That number or call is already registered.")
     except (psycopg.Error, ValueError):
         fail(503, "Account service unavailable. Check your connection and try later.")

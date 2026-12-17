@@ -11,7 +11,7 @@ from fastapi import APIRouter, HTTPException, Request, Response, WebSocket, WebS
 from starlette.datastructures import ImmutableMultiDict
 from starlette.websockets import WebSocketState
 from twilio.request_validator import RequestValidator
-from twilio.twiml.voice_response import VoiceResponse
+from twilio.twiml.voice_response import Connect, VoiceResponse
 
 from wadjet_tech.api import store
 from wadjet_tech.engine.coordinator import CoordinationEngine
@@ -82,7 +82,8 @@ async def answer(request: Request):
     await signed_call_sid(request)
     response = VoiceResponse()
     if configured(os.getenv("NVIDIA_API_KEY")):
-        connect = response.connect(action=origin() + "/twilio/complete", method="POST")
+        connect = Connect(action=origin() + "/twilio/complete", method="POST")
+        response.nest(connect)
         connect.conversation_relay(
             url=origin().replace("https://", "wss://", 1) + "/twilio/relay",
             welcome_greeting=GREETING,

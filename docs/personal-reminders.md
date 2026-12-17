@@ -44,3 +44,21 @@ Before database expiry, select a durable private PostgreSQL destination. Rehears
 - For clinics, integrate an authoritative calendar with explicit booking confirmation, an authenticated handoff inbox and a retry policy that checks consent first. Require a separate privacy, regulatory and vendor review before processing patient information.
 
 See [architecture and operations](architecture.md) for owner seeding, password rotation, sessions, notification setup and known service limits. Set ASSEMBLYAI_API_KEY for reviewed voice clips, NVIDIA_API_KEY plus WADJET_VISION_MODEL for date extraction, and RESEND_API_KEY plus WADJET_EMAIL_FROM for verified email. Keep secrets in the private service environment.
+
+## Browser regression tests for operators
+
+Use a fresh disposable PostgreSQL database on 127.0.0.1 with WADJET_TEST_DSN set. Install Playwright for the test runner and Chromium. The fixtures expect port 8181 to be free. To exercise administrative permissions, email verification, billing controls and simulated calls, run these commands from the checkout in a test shell.
+
+```sh
+export WADJET_TEST_SETUP="$(python -c 'import secrets;print(secrets.token_urlsafe(36))')"
+export WADJET_TEST_MAILBOX="$(mktemp)"
+.venv/bin/python -m eval.role_server &
+fixture=$!
+trap 'kill "$fixture" 2>/dev/null || true; rm -f -- "$WADJET_TEST_MAILBOX"' EXIT
+# Once the loopback listener is ready
+python eval/check_roles.py
+```
+
+The test listener binds only to localhost. It intercepts provider requests in the fixture process and writes a temporary verification code to the test mailbox. It uses synthetic phone numbers and payment references. Never deploy this fixture. Use a separate fresh database for the unmodified workspace browser suite. Optional CHROMIUM_PATH selects an existing Chromium executable.
+
+The live browser sends its session tag with subsequent operations. If another tab changes the signed-in account, private controls are cleared. Reminder edits compare the previously displayed UTC instant. Daylight saving gaps and repeated times require a different choice. Date rendering uses the saved time zone. The bundled time-zone package also supports legacy names sent by browsers.

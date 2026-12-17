@@ -5,7 +5,22 @@
     panel = $("panel"),
     log = $("log"),
     msg = $("message");
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const deviceZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const zone = deviceZone === "Asia/Calcutta" ? "Asia/Kolkata" : deviceZone;
+  const sessionEvents = typeof BroadcastChannel === "function"
+    ? new BroadcastChannel("wadjet-session") : null;
+  let sessionEpoch = 0;
+  function resetSession(broadcast = true) {
+    sessionEpoch++;
+    user = null;
+    close();
+    home();
+    if (broadcast) sessionEvents?.postMessage("changed");
+  }
+  if (sessionEvents) sessionEvents.onmessage = () => {
+    resetSession(false);
+    error("Your account changed in another tab. Reload to continue.");
+  };
   let user = null,
     rec = null,
     speak = false,
@@ -43,12 +58,16 @@
     }
   }
   async function api(action, data = {}) {
+    const epoch = sessionEpoch;
     let r;
     try {
       r = await fetch("/account/" + action, {
         method: "POST",
         credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(user?.session_tag ? { "X-Wadjet-Session": user.session_tag } : {}),
+        },
         body: JSON.stringify(data),
         signal: AbortSignal.timeout(
           ["call", "audio", "image"].includes(action) ? 52000 : 24000,
@@ -62,11 +81,11 @@
       );
     }
     const result = await r.json().catch(() => ({}));
+    if (epoch !== sessionEpoch)
+      throw Error("Your session changed. Reload to continue.");
     if (!r.ok) {
       if (r.status === 401 && user) {
-        user = null;
-        close();
-        home();
+        resetSession(false);
       }
       throw Object.assign(
         Error(result.detail || "Service unavailable. Try again later."),
@@ -262,10 +281,17 @@
     );
     microphone = stream;
     const chunks = [];
-    const recorder = new MediaRecorder(stream, {
-      mimeType: "audio/webm",
-      audioBitsPerSecond: 48000,
-    });
+    let recorder;
+    try {
+      recorder = new MediaRecorder(stream, {
+        mimeType: "audio/webm",
+        audioBitsPerSecond: 48000,
+      });
+    } catch {
+      stopCapture();
+      close();
+      throw Error("Recording unavailable. Type a message instead.");
+    }
     recorder.ondataavailable = (e) => chunks.push(e.data);
     recorder.onstop = () => {
       if (microphone !== stream) return;
@@ -458,10 +484,9 @@
             previous: old.i.value,
             replacement: next.i.value,
           });
-          user = null;
-          close();
-          home();
+          resetSession();
           auth();
+          error("Password changed. Sign in again on each device.");
         },
         old.l,
         next.l,
@@ -529,6 +554,7 @@
             password: p.i.value,
           });
           p.i.value = "";
+          sessionEvents?.postMessage("changed");
           await load();
           close();
           home();
@@ -545,8 +571,7 @@
     guard(async () => {
       if (!user) return auth();
       await api("logout");
-      user = null;
-      home();
+      resetSession();
     });
   const gated = (fn) => () => (user ? fn() : auth());
   function localDate(d) {
@@ -577,6 +602,7 @@
     return d.getHours() === hour ? localDate(d) : "";
   }
   function visit(suggestion = "") {
+    const previous_visit = user.visit;
     const date = field(
       "Date and time",
       "datetime-local",
@@ -592,7 +618,7 @@
       form(
         "Save reminder",
         async () => {
-          await api("visit", { visit: date.i.value, zone });
+          await api("visit", { visit: date.i.value, zone, previous_visit });
           await load();
           close();
           choices();
@@ -607,7 +633,7 @@
         btn(
           "Remove reminder",
           async () => {
-            await api("clear-visit");
+            await api("clear-visit", { previous_visit });
             await load();
             close();
             home();
@@ -973,15 +999,25 @@
         async () => {
           if (!consent.i.checked) return error("Confirm you own this number.");
           b.disabled = true;
-          const result = await api("call", {
-            id,
-            provider,
-            visit: user.visit,
-            revision: user.revision,
-            consent: true,
-          });
-          await load();
+          let result;
+          try {
+            result = await api("call", {
+              id,
+              provider,
+              visit: user.visit,
+              revision: user.revision,
+              consent: true,
+            });
+          } catch (e) {
+            close();
+            throw e;
+          }
           close();
+          try {
+            await load();
+          } catch {
+            throw Error("Call submitted. Check Activity before attempting another call.");
+          }
           reply(
             result.status === "rejected"
               ? "The provider rejected this call. Check your settings."
@@ -1020,6 +1056,7 @@
         "Your CALL-E account will be charged at its own rates. The platform time cap does not apply. Your number and reminder time will be sent to CALL-E, which may retain audio under your account settings.",
       );
     else items.push(btn("Connect Hey Call-E", settings));
+    items.push(btn("Cancel", close));
     open("Call me now", ...items);
   }
   $("call").onclick = () => guard(gated(call));
@@ -1040,6 +1077,7 @@
     }
   }
   function card() {
+    log.querySelectorAll(".slot").forEach((item) => item.remove());
     if (!user?.visit) return;
     const wrap = node("div", "", "slot");
     const d = new Date(user.visit),
@@ -1131,6 +1169,9 @@
       home();
       return;
     }
+    if (user && /\b(how many|remaining|left|balance)\b/.test(a) &&
+        /\b(calls?|credits?|attempts?|balance)\b/.test(a)) return dashboard();
+    if (user && /\bpremium\b/.test(a)) return settings();
     if (/\b(how|help|price|cost|free|limit|premium)\b/.test(a)) return help();
     if (/\b(register|create account|sign up)\b/.test(a) && !user)
       return auth(true);
@@ -1146,6 +1187,8 @@
     if (/\b(activity|history|my calls)\b/.test(a)) return gated(activity)();
     const suggestion = suggestedTime(a);
     if (suggestion) return gated(() => visit(suggestion))();
+    if (/\b(don.t|do not|never|cancel|no)\b.*\b(call|dial|ring)\b/.test(a))
+      return reply("No call was placed. I only dial after you confirm.");
     if (/\b(call|dial|ring)\b/.test(a)) return gated(call)();
     if (/\b(when|show|what time)\b/.test(a) && user?.visit) {
       reply(label() + " · " + user.zone);
@@ -1294,7 +1337,10 @@
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
       stop();
-      stopCapture();
+      if (microphone) {
+        close();
+        error("Recording stopped when the tab was hidden. No clip was sent.");
+      }
     }
   });
   window.addEventListener("pageshow", (e) => {

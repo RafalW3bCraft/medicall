@@ -18,6 +18,7 @@ dependencies = [
     "httpx[socks]>=0.27.0",
     "python-dotenv>=1.0.0",
     "twilio>=9.14.0",
+    "tzdata>=2025.2",
     "python-multipart>=0.0.34",
     "psycopg[binary]>=3.2,<4",
     "cryptography>=46",

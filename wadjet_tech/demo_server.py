@@ -3,7 +3,7 @@
 import asyncio
 import os
 import signal
-from contextlib import nullcontext
+from contextlib import contextmanager
 from pathlib import Path
 
 import uvicorn
@@ -53,9 +53,10 @@ def server_configs() -> tuple[uvicorn.Config, uvicorn.Config]:
 
 
 class DemoServer(uvicorn.Server):
+    @contextmanager
     def capture_signals(self):
         # The process handles signals once and shuts down both listeners together.
-        return nullcontext()
+        yield
 
 
 async def serve() -> None:

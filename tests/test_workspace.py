@@ -487,3 +487,56 @@ def test_bootstrap_never_promotes_existing_users(users, monkeypatch):
     send(fresh, "password", previous=password, replacement=PASSWORD)
     accounts.initialize.cache_clear()
     send(fresh, "login", 401, username="safe-owner", password=password)
+
+
+def test_browser_timezone_alias_and_conflicting_edits(users):
+    _, c = users
+    send(c, "visit", visit="2030-04-20T14:30", zone="Asia/Calcutta", previous_visit=None)
+    me = send(c, "me")
+    assert me["visit"] == "2030-04-20T09:00:00+00:00"
+    send(c, "visit", 409, visit="2030-05-20T14:30", zone="Asia/Calcutta", previous_visit=None)
+    send(c, "clear-visit", 409, previous_visit=None)
+    assert send(c, "me")["visit"] == me["visit"]
+    send(c, "clear-visit", previous_visit=me["visit"])
+    assert not send(c, "me")["visit"]
+
+
+def test_rejected_call_refunds_despite_unrelated_key_update(users, monkeypatch):
+    owner, c = users
+    prepare(owner, c)
+
+    def reject(url, **kwargs):
+        send(c, "key", key=secrets.token_hex(24))
+        return result(url, 403)
+
+    monkeypatch.setattr(accounts.httpx, "post", reject)
+    assert send(c, "call", **order(c))["status"] == "rejected"
+    assert send(c, "me")["credits"] == 3
+
+
+def test_stale_tab_never_changes_another_account(users):
+    owner, c = users
+    tag = send(c, "me")["session_tag"]
+    r = owner.post("/account/premium", json={}, headers={"X-Wadjet-Session": tag})
+    assert r.status_code == 401
+    assert send(owner, "me")["plan"] == "free"
+
+
+def test_rejection_does_not_override_admin_allowance(users, monkeypatch):
+    owner, c = users
+    prepare(owner, c)
+
+    def reject(url, **kwargs):
+        adjust(owner, c, credits=0)
+        return result(url, 403)
+
+    monkeypatch.setattr(accounts.httpx, "post", reject)
+    assert send(c, "call", **order(c))["status"] == "rejected"
+    assert send(c, "me")["credits"] == 0
+
+
+@pytest.mark.parametrize("local", ["2030-03-10T02:15", "2030-11-03T01:30"])
+def test_dst_transition_needs_an_unambiguous_time(users, local):
+    _, client = users
+    send(client, "visit", 400, visit=local, zone="America/New_York")
+    assert not send(client, "me")["visit"]

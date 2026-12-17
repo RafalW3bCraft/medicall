@@ -42,3 +42,6 @@ CREATE TABLE IF NOT EXISTS wadjet_email_requests(
  uid bigint NOT NULL REFERENCES mc_users(id) ON DELETE CASCADE,
  destination text NOT NULL,created timestamptz NOT NULL DEFAULT now()
 );
+
+-- An explicit quota decision supersedes refunds already in flight.
+ALTER TABLE mc_users ADD COLUMN IF NOT EXISTS allowance_version bigint NOT NULL DEFAULT 0;
