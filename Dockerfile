@@ -12,9 +12,6 @@ COPY wadjet_tech/ wadjet_tech/
 # Install dependencies
 RUN uv sync --frozen --no-dev --no-editable
 
-# Keep older start commands usable throughout the rolling deployment.
-RUN ln -s wadjet_tech medicall
-
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
