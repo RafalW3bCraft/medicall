@@ -1,6 +1,7 @@
 """Run with Playwright against eval.role_server only. Use the same temporary setup token."""
 
 import os
+import re
 import secrets
 from pathlib import Path
 
@@ -121,9 +122,21 @@ with sync_playwright() as p:
     owner.field("Receipt reference (no card details)", "test-only")
     owner.click("Save access")
     owner.verify("member · premium")
-    member.field("Message Mira", "Please don't call me")
-    member.click("Send message")
-    member.verify("No call was placed")
+    for refusal in (
+        "Please don't call me",
+        "Do not call me tomorrow at 2 pm",
+        "No calls today at 3 pm",
+        "Don't ring my phone number",
+    ):
+        member.field("Message Mira", refusal)
+        member.click("Send message")
+        expect(member.page.locator("#panel")).not_to_be_visible(timeout=1000)
+        expect(member.page.locator("#log > *").last).to_contain_text("No call was placed")
+        member.verify("3:30 PM")
+    member.click("Dashboard")
+    member.page.locator("summary").filter(has_text=re.compile(r"^Notifications ·")).click()
+    member.verify("Your reminder was saved.")
+    member.click("Close")
     member.click("Call me now")
     member.click("Call using my CALL-E key")
     member.verify("Confirm you own")

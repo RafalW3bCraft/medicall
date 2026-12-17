@@ -1169,6 +1169,11 @@
       home();
       return;
     }
+    // A refusal can include a time or phone number. Check it before routing either.
+    if (
+      /\b(don['’]?t|do not|never|cancel|no)\b.*\b(calls?|calling|dial|ring)\b/.test(a)
+    )
+      return reply("No call was placed. I only dial after you confirm.");
     if (user && /\b(how many|remaining|left|balance)\b/.test(a) &&
         /\b(calls?|credits?|attempts?|balance)\b/.test(a)) return dashboard();
     if (user && /\bpremium\b/.test(a)) return settings();
@@ -1187,8 +1192,6 @@
     if (/\b(activity|history|my calls)\b/.test(a)) return gated(activity)();
     const suggestion = suggestedTime(a);
     if (suggestion) return gated(() => visit(suggestion))();
-    if (/\b(don.t|do not|never|cancel|no)\b.*\b(call|dial|ring)\b/.test(a))
-      return reply("No call was placed. I only dial after you confirm.");
     if (/\b(call|dial|ring)\b/.test(a)) return gated(call)();
     if (/\b(when|show|what time)\b/.test(a) && user?.visit) {
       reply(label() + " · " + user.zone);
