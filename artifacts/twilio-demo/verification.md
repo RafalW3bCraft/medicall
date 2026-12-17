@@ -21,7 +21,7 @@ The test fixture had masked the missing transport dependency.
 - Five further failures reproduced missing call IDs on both callback routes,
   a binary setup error, browser wildcard access to staff data and an oversized
   form. Both listeners now bound message sizes. The staff app defaults to
-  same-origin browser access. Use `MEDICALL_STAFF_ORIGIN` only for a trusted
+  same-origin browser access. Use `WADJET_STAFF_ORIGIN` only for a trusted
   separate web client.
 - The dependency audit flagged certifi 2026.7.22. The lock now selects
   2026.11.20 and includes HTTPX SOCKS support. The final runtime audit was clean.
@@ -32,12 +32,12 @@ The test fixture had masked the missing transport dependency.
 | --- | --- |
 | Python 3.13, frozen sync, lock check, uv pip check | Passed |
 | Source distribution, wheel and clean frozen non-editable runtime without dev dependencies | Passed |
-| `pytest -q --cov=medicall --cov-fail-under=80` | 98 passed, 3 optional live CALL-E tests skipped. 84.07% statement coverage, 98% voice agent and 91% Twilio router. One Starlette TestClient deprecation warning |
+| `pytest -q --cov=wadjet_tech --cov-fail-under=80` | 98 passed, 3 optional live CALL-E tests skipped. 84.07% statement coverage, 98% voice agent and 91% Twilio router. One Starlette TestClient deprecation warning |
 | `python -m eval.run_eval` | 11 of 11 recorded scenarios |
 | `python -m eval.check_demo_listeners` from clean runtime | Real loopback HTTP and WS, signed decline, unsigned denial, private routes, one worker, clean shutdown |
 | `pytest -q tests/integration/test_twilio_voice.py -k overlapping` | Six simultaneous ASGI calls synchronized at the same question. Each closing and concern matched its caller |
 | Additional local TCP rehearsal | 36 calls in three groups of 12 using a stub classifier. Confirm, reschedule, decline, withdrawal, nurse and reception cases. 12 distinct review cards and 36 identical completion retries |
-| Ruff check, targeted formatting, ty check on medicall and git diff check | Passed |
+| Ruff check, targeted formatting, ty check on wadjet_tech and git diff check | Passed |
 | pip-audit of frozen runtime export | No known vulnerabilities reported after update |
 | detect-secrets on tracked source excluding lockfile and video | Three findings reviewed, all synthetic test strings. History outside this snapshot was outside the scan |
 
@@ -63,7 +63,7 @@ store loses its state on restart and grows with call volume.
 
 
 Date: 2026-12-10, America/New_York.
-Repo: RafalW3bCraft/medicall. Branch: twilio-conversation-relay. PR: #1 (draft).
+Repo: RafalW3bCraft/wadjet-tech. Branch: twilio-conversation-relay. PR: #1 (draft).
 Fetched starting head: 5a2abfb5c20d48c915dbeba49cd6803443e06eee; no newer origin
 or PR commits existed at fetch. Initial working tree was clean.
 
@@ -120,18 +120,18 @@ Do not infer live acceptance from passing protocol simulations.
 |---|---|---|
 | Dependencies | `uv sync --frozen --extra dev` | PASS, 48 packages, uv 0.13.13 / local Python 3.13.5 |
 | Full tests | `uv run pytest -q` | PASS, 84 passed, 3 opt-in live CALL-E tests skipped |
-| Coverage | `uv run pytest -q --cov=medicall` | PASS, 83% overall (943 statements, 158 missed) |
+| Coverage | `uv run pytest -q --cov=wadjet_tech` | PASS, 83% overall (943 statements, 158 missed) |
 | Render Blueprint | Validate `render.yaml` using Render's published JSON schema | PASS |
 | Render image | Rebuild locked Docker image and run with `RENDER_EXTERNAL_URL` and dummy credentials | PASS, signed POST generates assigned WSS URL and callback, public staff path returns 404, private health responds |
 | Twilio protocol | TestClient and local TCP/WS smoke | PASS, including Render-assigned URL signature validation |
 | Recorded eval | `uv run python -m eval.run_eval` | PASS before and after changes, 11 passed, 0 failed |
 | Lint | `uv run ruff check .` | PASS |
 | Formatting | `uv run ruff format --check` on the changed Python files | PASS |
-| Syntax | `uv run python -m compileall -q medicall eval` | PASS |
+| Syntax | `uv run python -m compileall -q wadjet_tech eval` | PASS |
 | Static types | No type checker configured in pyproject dev tools | NOT CONFIGURED; syntax is not a type check |
 | Package | `uv build --offline` | PASS, sdist and wheel built |
 | TCP/WS runtime | `uv run python -m eval.check_demo_listeners` | PASS, real local sockets, one process even with WEB_CONCURRENCY=8, shared store and clean SIGTERM shutdown |
-| Container | `docker build --volume /home/victim/.cache/uv:/root/.cache/uv -t medicall-twilio-demo:verified .` | PASS using Docker-compatible Podman 5.4.2; dependency cache reused |
+| Container | `docker build --volume /home/victim/.cache/uv:/root/.cache/uv -t wadjet-tech-twilio-demo:verified .` | PASS using Docker-compatible Podman 5.4.2; dependency cache reused |
 | Container runtime | Run built image with only 127.0.0.1:18000 mapped to public port 8000 and explicitly fake credentials | PASS, Python 3.13.18; UID 10001; private health accessible only inside container |
 | Container boundary | HTTP/WS probes against the built image plus `docker exec` private status lookup | PASS, public staff/docs/health 404, unsigned voice 403, signed consent-decline WS completes and private status sees it |
 | Container context | Image inspection of /app | PASS, no .env or .git; allowlist build context |
@@ -191,8 +191,8 @@ Configuration: [render.yaml](../../render.yaml).
 Operator runbook: [docs/twilio-deployment.md](../../docs/twilio-deployment.md).
 
 Candidate POST webhook (not reserved or live):
-`https://medicall-rafalw3bcraft-demo.onrender.com/twilio/voice`.
-Candidate relay: `wss://medicall-rafalw3bcraft-demo.onrender.com/twilio/relay`.
+`https://wadjet.tech/twilio/voice`.
+Candidate relay: `wss://wadjet.tech/twilio/relay`.
 Demo number: **not configured / not available**.
 
 1. Sign in to Render, connect GitHub for this repository, and select the branch

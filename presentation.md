@@ -1,4 +1,4 @@
-# MediCall — Hackathon Presentation
+# Wadjet Tech — Hackathon Presentation
 
 ## Real World Impact
 
@@ -28,7 +28,7 @@ practice-universal, not niche.
 
 ### Why It's Worth Building Further
 
-- The handoff card produced by MediCall is what goes into the pre-visit prep
+- The handoff card produced by Wadjet Tech is what goes into the pre-visit prep
   chart — the artefact the care team consults before the patient walks through
   the door.
 - ROUTINE dispositions require zero staff time — the call runs, the record is
@@ -46,7 +46,7 @@ practice-universal, not niche.
 
 ### Why This Is Non-Obvious
 
-The obvious CALL-E use case is "automate the call". MediCall does that — but
+The obvious CALL-E use case is "automate the call". Wadjet Tech does that — but
 the real contribution is the **post-call workflow**:
 
 1. The conversation policy embedded in the goal text is the first safety layer:
@@ -74,7 +74,7 @@ deterministic policy → human handoff — works for:
 - Insurance claim information collection
 - Interview scheduling confirmation
 
-The MediCall codebase is the reference implementation. Any developer can
+The Wadjet Tech codebase is the reference implementation. Any developer can
 read `SKILL.md`, pick up the pattern, and adapt it to their domain without
 having to reinvent the safety boundary or the policy engine.
 
@@ -85,7 +85,7 @@ having to reinvent the safety boundary or the policy engine.
 ### How CALL-E Is Used
 
 CALL-E is the **execution substrate**. It is imported and called at runtime
-via the `calle` CLI subprocess in [`medicall/calle/real_adapter.py`](medicall/calle/real_adapter.py).
+via the `calle` CLI subprocess in [`wadjet_tech/calle/real_adapter.py`](wadjet_tech/calle/real_adapter.py).
 
 Every production call goes through:
 
@@ -155,19 +155,19 @@ Staff handoff card    (evidence-linked, auditable)
 4. Deterministic policy (`D` is always operational, never a diagnosis)
 
 **Components:**
-- [`real_adapter.py`](medicall/calle/real_adapter.py) — CLI subprocess, polling loop, activity printer, parser
-- [`coordinator.py`](medicall/engine/coordinator.py) — 15-state workflow engine
-- [`policy.py`](medicall/engine/policy.py) — 7-rule deterministic policy engine
-- [`validator.py`](medicall/engine/validator.py) — transcript + intake semantic boundary
-- [`goal_builder.py`](medicall/healthcare/goal_builder.py) — conversation policy embedded in CALL-E goal text
-- [`handoff.py`](medicall/engine/handoff.py) — evidence-linked staff handoff generator
-- [`api/`](medicall/api/) — FastAPI server with `/appointments` and `/handoffs` routers
+- [`real_adapter.py`](wadjet_tech/calle/real_adapter.py) — CLI subprocess, polling loop, activity printer, parser
+- [`coordinator.py`](wadjet_tech/engine/coordinator.py) — 15-state workflow engine
+- [`policy.py`](wadjet_tech/engine/policy.py) — 7-rule deterministic policy engine
+- [`validator.py`](wadjet_tech/engine/validator.py) — transcript + intake semantic boundary
+- [`goal_builder.py`](wadjet_tech/healthcare/goal_builder.py) — conversation policy embedded in CALL-E goal text
+- [`handoff.py`](wadjet_tech/engine/handoff.py) — evidence-linked staff handoff generator
+- [`api/`](wadjet_tech/api/) — FastAPI server with `/appointments` and `/handoffs` routers
 
 ### Complete, Coherent Experience
 
 - **CLI batch runner**: `python -m eval.run_eval --csv examples/appointments.example.json`
   — live call progress printed to terminal
-- **REST API**: `uvicorn medicall.api.main:app` — `POST /appointments/` places a real call;
+- **REST API**: `uvicorn wadjet_tech.api.main:app` — `POST /appointments/` places a real call;
   `GET /handoffs/` feeds the staff review queue; `PATCH /handoffs/{id}/acknowledge`
   closes the loop when a staff member reviews the handoff
 - **Docker**: `docker-compose up` — mounts the host CLI token cache into the container

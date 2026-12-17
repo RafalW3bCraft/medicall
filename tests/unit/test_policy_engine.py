@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import pytest
 
-from medicall.core.models import AppointmentSlot, CallResult, IntakeResult, PatientReport
-from medicall.engine.policy import PolicyEngine
+from wadjet_tech.core.models import AppointmentSlot, CallResult, IntakeResult, PatientReport
+from wadjet_tech.engine.policy import PolicyEngine
 
 
 def _make_result(

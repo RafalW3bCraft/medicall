@@ -8,7 +8,7 @@ import yaml
 
 
 def test_listener_configuration(monkeypatch):
-    from medicall.demo_server import server_configs
+    from wadjet_tech.demo_server import server_configs
 
     monkeypatch.setenv("WEB_CONCURRENCY", "8")
     public, staff = server_configs()
@@ -20,7 +20,7 @@ def test_listener_configuration(monkeypatch):
 
 @pytest.mark.parametrize("missing", ["TWILIO_AUTH_TOKEN", "NVIDIA_API_KEY", "TWILIO_PUBLIC_ORIGIN"])
 def test_hosted_startup_requires_configuration(monkeypatch, missing):
-    from medicall.demo_server import validate_environment
+    from wadjet_tech.demo_server import validate_environment
 
     monkeypatch.setenv("TWILIO_AUTH_TOKEN", "offline-signing-token")
     monkeypatch.setenv("NVIDIA_API_KEY", "offline-model-key")
@@ -35,7 +35,7 @@ def test_hosted_startup_requires_configuration(monkeypatch, missing):
 
 
 def test_render_blueprint_keeps_one_public_service_and_prompts_for_secrets():
-    from medicall.demo_server import server_configs
+    from wadjet_tech.demo_server import server_configs
 
     config = yaml.safe_load((Path(__file__).parents[2] / "render.yaml").read_text())
     assert len(config["services"]) == 1
@@ -53,9 +53,9 @@ def test_render_blueprint_keeps_one_public_service_and_prompts_for_secrets():
 
 
 def test_render_secret_file_supplies_only_missing_runtime_keys(tmp_path, monkeypatch):
-    from medicall import demo_server
+    from wadjet_tech import demo_server
 
-    secrets = tmp_path / "medicall.env"
+    secrets = tmp_path / "wadjet.env"
     secrets.write_text(
         "NVIDIA_API_KEY=offline-nim\nTWILIO_AUTH_TOKEN=offline-fallback\nPORT=1234\n"
     )

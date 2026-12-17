@@ -7,7 +7,7 @@ Do not mark PR #1 ready until a real inbound call succeeds.
 ## Account connections needed
 
 - A billing-enabled Render workspace with permission to create web services
-  and a GitHub connection that can read `RafalW3bCraft/medicall`.
+  and a GitHub connection that can read `RafalW3bCraft/wadjet-tech`.
 - The Twilio account/subaccount that owns a voice-capable number, permission to
   edit its incoming Voice webhook, and completed Conversation Relay onboarding.
 - An NVIDIA Build key with access to hosted Nemotron 3.5 Lightning or the
@@ -27,8 +27,8 @@ See [Twilio Voice trial limits](https://www.twilio.com/docs/usage/trials/try-out
 
 ## One process, two listeners
 
-`python -m medicall.demo_server` starts two ASGI listeners in one event loop and
-one worker process, sharing `medicall.api.store`:
+`python -m wadjet_tech.demo_server` starts two ASGI listeners in one event loop and
+one worker process, sharing `wadjet_tech.api.store`:
 
 | Listener | Bind | Surface |
 |---|---|---|
@@ -58,7 +58,7 @@ render blueprints validate render.yaml
 render services --output json
 ```
 
-Reuse the existing MediCall service if it matches the repo, branch, and Docker
+Reuse the existing Wadjet Tech service if it matches the repo, branch, and Docker
 runtime. Confirm one Starter instance, `PORT=8000`, and automatic deploys off.
 On an existing service, add missing secrets in **Environment** before deploying.
 For a new service, use the following command from the repository root. It
@@ -79,16 +79,16 @@ local = dotenv_values(".env", interpolate=False)
 values = {key: (local.get(key) or "").strip() for key in keys}
 if any(not re.fullmatch(r"[A-Za-z0-9_-]+", value) for value in values.values()):
     raise SystemExit("Check both credentials in the ignored .env file.")
-with TemporaryDirectory(prefix="medicall-render-") as folder:
-    path = Path(folder) / "medicall.env"
+with TemporaryDirectory(prefix="wadjet-tech-render-") as folder:
+    path = Path(folder) / "wadjet.env"
     with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as secret:
         secret.writelines(f"{key}={value}\n" for key, value in values.items())
     result = subprocess.run(
-        ["render", "services", "create", "--name", "medicall-rafalw3bcraft-demo",
+        ["render", "services", "create", "--name", "wadjet-tech",
          "--type", "web_service", "--runtime", "docker", "--plan", "starter",
          "--num-instances", "1", "--auto-deploy=false", "--env-var", "PORT=8000",
-         "--repo", "https://github.com/RafalW3bCraft/medicall",
-         "--branch", "twilio-conversation-relay", "--secret-file", f"medicall.env:{path}",
+         "--repo", "https://github.com/RafalW3bCraft/wadjet-tech",
+         "--branch", "twilio-conversation-relay", "--secret-file", f"wadjet.env:{path}",
          "--output", "json"],
         capture_output=True, text=True,
     )
@@ -98,7 +98,7 @@ print("Render accepted creation. Verify the service ID and hostname with render 
 PY
 ```
 
-Render mounts `medicall.env` at `/etc/secrets/medicall.env`. The app only reads
+Render mounts `wadjet.env` at `/etc/secrets/wadjet.env`. The app only reads
 the two expected keys and prefers nonempty environment settings. Keep the secret
 file out of the image build context. For either provisioning method, deploy the
 tested branch SHA and check the running service:
@@ -115,7 +115,7 @@ dashboard is an alternative if SSH access is unavailable.
 ### Dashboard alternative
 
 1. In the [Render Dashboard](https://dashboard.render.com/), choose **New →
-   Blueprint**, connect GitHub, and select `RafalW3bCraft/medicall`. Choose
+   Blueprint**, connect GitHub, and select `RafalW3bCraft/wadjet-tech`. Choose
    `twilio-conversation-relay` and the root `render.yaml`.
 2. In the Blueprint setup, enter `TWILIO_AUTH_TOKEN` and `NVIDIA_API_KEY` in the
    fields marked as secrets. For an existing service, add `NVIDIA_API_KEY` in
@@ -123,7 +123,7 @@ dashboard is an alternative if SSH access is unavailable.
    variables from the service. The Dockerfile installs locked dependencies
    without using either credential.
 3. Review the plan and deploy. The Blueprint specifies one Starter Docker web
-   service named `medicall-rafalw3bcraft-demo`, and routes public HTTPS and WSS
+   service named `wadjet-tech`, and routes public HTTPS and WSS
    to port 8000. Starter provides the Shell access needed for private staff
    verification. Render's default TCP health check uses port 8000.
 4. Confirm the deploy is **Live**, the linked branch is correct, and there is one
@@ -148,7 +148,7 @@ In Twilio Console, select the intended number under Active Numbers. Set **A call
 comes in** to **Webhook**, method **HTTP POST**:
 
 ```text
-https://medicall-rafalw3bcraft-demo.onrender.com/twilio/voice
+https://wadjet.tech/twilio/voice
 ```
 
 That is the planned webhook for the Blueprint service name. Append
@@ -156,8 +156,8 @@ That is the planned webhook for the Blueprint service name. Append
 For this hostname, the app generates these endpoints:
 
 ```text
-wss://medicall-rafalw3bcraft-demo.onrender.com/twilio/relay
-https://medicall-rafalw3bcraft-demo.onrender.com/twilio/complete
+wss://wadjet.tech/twilio/relay
+https://wadjet.tech/twilio/complete
 ```
 
 Use the actual deployed hostname consistently if it differs. Record the actual
@@ -194,8 +194,8 @@ After deployment, an unsigned public POST to `/twilio/voice` must return 403;
 These checks test public routing; do not disable signatures to obtain TwiML.
 
 ```bash
-curl -i -X POST https://medicall-rafalw3bcraft-demo.onrender.com/twilio/voice
-curl -i https://medicall-rafalw3bcraft-demo.onrender.com/handoffs/
+curl -i -X POST https://wadjet.tech/twilio/voice
+curl -i https://wadjet.tech/handoffs/
 ```
 
 In the deployed web service, open **Shell** to reach its running instance:

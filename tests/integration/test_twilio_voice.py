@@ -10,8 +10,8 @@ from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 from twilio.request_validator import RequestValidator
 
-from medicall.api import store
-from medicall.api.main import app
+from wadjet_tech.api import store
+from wadjet_tech.api.main import app
 
 ORIGIN = "https://voice.example.org"
 RELAY = "wss://voice.example.org/twilio/relay"
@@ -174,7 +174,7 @@ def test_unclear_consent_prompt_repeats_once_and_closes(client):
 
 
 def test_silence_before_consent_reprompts_once_without_intake(client, monkeypatch):
-    from medicall.voice import agent
+    from wadjet_tech.voice import agent
 
     async def classify(*_args):
         pytest.fail("A silent caller has not consented to model processing")
@@ -206,7 +206,7 @@ def test_ambiguous_reschedule_does_not_change_slot_or_claim_completion(client, m
 
 
 def test_render_assigned_url_drives_signatures_and_twiml(client, monkeypatch):
-    render_origin = "https://medicall-with-assigned-suffix.onrender.com"
+    render_origin = "https://wadjet-tech-with-assigned-suffix.onrender.com"
     monkeypatch.delenv("TWILIO_PUBLIC_ORIGIN")
     monkeypatch.setenv("RENDER_EXTERNAL_URL", render_origin)
     path = "/twilio/voice"
@@ -216,7 +216,7 @@ def test_render_assigned_url_drives_signatures_and_twiml(client, monkeypatch):
     connect = ElementTree.fromstring(response.content).find("Connect")
     assert connect.attrib["action"] == f"{render_origin}/twilio/complete"
     assert connect.find("ConversationRelay").attrib["url"] == (
-        "wss://medicall-with-assigned-suffix.onrender.com/twilio/relay"
+        "wss://wadjet-tech-with-assigned-suffix.onrender.com/twilio/relay"
     )
     assert client.post(path, data=fields, headers=signed(ORIGIN + path, fields)).status_code == 403
 
@@ -263,7 +263,7 @@ def rehearse_call(client, monkeypatch, turns, consent="yes"):
 
 
 def test_reschedule_closing_matches_saved_slot(client, monkeypatch):
-    from medicall.api.routers import twilio_voice
+    from wadjet_tech.api.routers import twilio_voice
 
     make_appointment = twilio_voice.demo_appointment
 
@@ -354,7 +354,7 @@ def test_decline_or_withdrawal_saves_no_answers(client, monkeypatch, withdraw):
     ],
 )
 def test_public_listener_hides_private_routes(client, path):
-    from medicall.api.public import app as public_app
+    from wadjet_tech.api.public import app as public_app
 
     with TestClient(public_app) as public:
         response = public.get(path, headers={"X-Forwarded-For": "127.0.0.1"})
@@ -366,7 +366,7 @@ def test_public_listener_hides_private_routes(client, path):
 
 
 def test_public_call_creates_private_verbatim_staff_handoff(client, monkeypatch):
-    from medicall.api.public import app as public_app
+    from wadjet_tech.api.public import app as public_app
 
     statement = "For this fictional demo, my left wrist has been sore since yesterday."
     with TestClient(public_app) as public:
@@ -400,7 +400,7 @@ def test_decline_without_provider_client(client, monkeypatch):
 
 
 def test_withdraw_during_outage(client, monkeypatch):
-    from medicall.voice import agent
+    from wadjet_tech.voice import agent
 
     inputs = []
 
@@ -423,7 +423,7 @@ def test_withdraw_during_outage(client, monkeypatch):
 
 
 def test_silence_is_not_an_explicit_refusal(client, monkeypatch):
-    from medicall.voice import agent
+    from wadjet_tech.voice import agent
 
     monkeypatch.setattr(agent, "PROMPT_TIMEOUT_SECONDS", 0.05)
     sid = "CA" + uuid4().hex
@@ -514,8 +514,8 @@ def test_overlapping_calls_keep_concerns_and_closings_separate(client, monkeypat
     import asyncio
     from concurrent.futures import ThreadPoolExecutor
 
-    from medicall.api.public import app as public_app
-    from medicall.voice import agent
+    from wadjet_tech.api.public import app as public_app
+    from wadjet_tech.voice import agent
 
     # Hold inference until every call has reached the same question.
     barrier = asyncio.Barrier(6)
@@ -556,11 +556,11 @@ def test_overlapping_calls_keep_concerns_and_closings_separate(client, monkeypat
 
 
 def test_public_demo_page_has_an_explicit_public_number(client, monkeypatch):
-    from medicall.api.public import app as public_app
+    from wadjet_tech.api.public import app as public_app
 
-    monkeypatch.setenv("MEDICALL_PUBLIC_PAGE", "1")
+    monkeypatch.setenv("WADJET_PUBLIC_PAGE", "1")
     monkeypatch.setenv("TWILIO_PHONE_NUMBER", "+15550100001")
-    monkeypatch.delenv("MEDICALL_DEMO_NUMBER", raising=False)
+    monkeypatch.delenv("WADJET_DEMO_NUMBER", raising=False)
     with TestClient(public_app) as public:
         page = public.get("/")
         assert page.status_code == 200
@@ -568,7 +568,7 @@ def test_public_demo_page_has_an_explicit_public_number(client, monkeypatch):
         assert "+15550100001" not in page.text
         assert "offline-test-key" not in page.text
         assert TOKEN not in page.text
-        monkeypatch.setenv("MEDICALL_DEMO_NUMBER", "+15550100002")
+        monkeypatch.setenv("WADJET_DEMO_NUMBER", "+15550100002")
         assert "tel:+15550100002" in public.get("/").text
         monkeypatch.delenv("NVIDIA_API_KEY")
         assert "tel:" not in public.get("/").text

@@ -1,15 +1,15 @@
-# MediCall — CALL-E Hackathon Submission
+# Wadjet Tech — CALL-E Hackathon Submission
 
 ## Project Overview
 
-**MediCall** is a pre-arrival care coordination system powered by CALL-E.
+**Wadjet Tech** is a pre-arrival care coordination system powered by CALL-E.
 It turns the routine pre-appointment phone call into an auditable, structured
 workflow: CALL-E places the call, the patient confirms or reschedules,
 any relevant changes in their condition are recorded verbatim, and the
 outcome is routed to a deterministic policy engine that decides
 `ROUTINE / HUMAN_REVIEW / ESCALATION` — without any LLM in the decision path.
 
-> MediCall doesn't replace clinical judgment.
+> Wadjet Tech doesn't replace clinical judgment.
 > It makes the phone work around clinical care actionable before the patient arrives.
 
 ---
@@ -55,10 +55,10 @@ See `demo-video/` directory.
 ### 1. Clone and install
 
 ```bash
-git clone https://github.com/RafalW3bCraft/medicall.git
-cd medicall
+git clone https://github.com/RafalW3bCraft/wadjet-tech.git
+cd wadjet-tech
 
-uv venv medicall/.venv && source medicall/.venv/bin/activate
+uv venv .venv && source .venv/bin/activate
 uv pip install -e ".[dev]"
 ```
 
@@ -78,7 +78,7 @@ calle auth status   # must show usable: true
 ### 3. Run the unit and integration test suite (no real calls, no credits)
 
 ```bash
-source medicall/.venv/bin/activate
+source .venv/bin/activate
 pytest tests/unit/ tests/integration/ -v
 ```
 
@@ -89,13 +89,13 @@ Expected: **48 passed**
 ### 4. Run the scenario smoke-test (no real calls, no credits)
 
 ```bash
-source medicall/.venv/bin/activate
+source .venv/bin/activate
 python -m eval.run_eval
 ```
 
 Expected output:
 ```
-MediCall Eval Harness — Smoke Test (recorded scenarios)
+Wadjet Tech Eval Harness — Smoke Test (recorded scenarios)
 ──────────────────────────────────────────────────────
 ✓  001 — Confirm                           PASS
 ✓  002 — Reschedule                        PASS
@@ -124,7 +124,7 @@ so the test is safe to run on any date.
 export PATH="$HOME/.npm-global/bin:$PATH"
 calle auth status   # must show usable: true
 
-source medicall/.venv/bin/activate
+source .venv/bin/activate
 CALLE_ACCEPTANCE=1 ACCEPTANCE_PHONE=+15550100001 \
   pytest tests/acceptance/test_real_adapter.py -v -s
 ```
@@ -146,7 +146,7 @@ Expected: **3 passed** (binary found + adapter call COMPLETED + full workflow CO
 export PATH="$HOME/.npm-global/bin:$PATH"
 calle auth status
 
-source medicall/.venv/bin/activate
+source .venv/bin/activate
 python -m eval.run_eval --csv examples/appointments.example.json
 ```
 
@@ -161,8 +161,8 @@ calls each patient, and prints live activity events and a call summary to the co
 export PATH="$HOME/.npm-global/bin:$PATH"
 calle auth status
 
-source medicall/.venv/bin/activate
-uvicorn medicall.api.main:app --reload
+source .venv/bin/activate
+uvicorn wadjet_tech.api.main:app --reload
 ```
 
 **Create an appointment (places a real CALL-E call):**
@@ -226,14 +226,14 @@ The `docker-compose.yml` mounts `~/.calle-mcp` read-only into the container.
 | Rate limiting resilience | Timeout message + warning log when `PREPARING` > `CALL_TIMEOUT_SECONDS` |
 | `CALLE_CACHE_ROOT` | Forwarded to subprocess env when set |
 | Python 3.13 compatibility | All `datetime.utcnow()` replaced with `datetime.now(UTC)` |
-| Ruff lint | **0 errors** — `ruff check medicall/ tests/ eval/` clean |
+| Ruff lint | **0 errors** — `ruff check wadjet_tech/ tests/ eval/` clean |
 
 ---
 
 ## Repository Structure
 
 ```
-medicall/
+wadjet-tech/
 ├── SKILL.md                  ← Reusable pre-arrival-coordination pattern
 ├── README.md                 ← Full setup and usage documentation
 ├── submission.md             ← This file
@@ -241,7 +241,7 @@ medicall/
 ├── demo-video/               ← Demo video
 ├── examples/
 │   └── appointments.example.json   ← Live batch runner input (3 appointments)
-├── medicall/
+├── wadjet_tech/
 │   ├── calle/
 │   │   ├── real_adapter.py   ← CALL-E CLI subprocess integration (production)
 │   │   └── recorded_adapter.py ← Replay adapter for tests (same parser)
@@ -282,7 +282,7 @@ Activity (representative):
   Bot: "Thank you, bye."
   → Terminal: COMPLETED
 
-MediCall result: COMPLETED · appointment_confirmed=False · patient_reports=0
+Wadjet Tech result: COMPLETED · appointment_confirmed=False · patient_reports=0
 ```
 
 ### Call 2 — COMPLETED (`test_real_full_workflow`)
@@ -312,7 +312,7 @@ run_id:    run_xxxxxxxxxxxxxxx_no_answer
 Status:    NO_ANSWER
 Duration:  0s
 
-MediCall policy engine:
+Wadjet Tech policy engine:
   Disposition: ROUTINE  |  Action: flag_for_manual_followup  (R06_no_answer_max_attempts)
   → Status string "NO ANSWER" (space) correctly normalised to "NO_ANSWER" at parse time.
 ```
@@ -321,7 +321,7 @@ MediCall policy engine:
 
 ## CALL-E Integration Details
 
-MediCall uses the **`calle` CLI** subprocess path exclusively:
+Wadjet Tech uses the **`calle` CLI** subprocess path exclusively:
 
 ```
 calle call start --to-phone <E.164> --goal <text> [--language <lang>] [--region <r>] --json

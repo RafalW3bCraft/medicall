@@ -3,9 +3,11 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "medicall"
+name = "wadjet-tech"
 version = "0.1.0"
-description = "Pre-arrival care coordination powered by CALL-E"
+description = "Voice-assisted appointment reminders and pre-visit coordination with Twilio and CALL-E"
+license = "MIT"
+keywords = ["voice-ai", "twilio", "fastapi", "appointment-reminders", "call-e"]
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
@@ -40,3 +42,10 @@ target-version = "py313"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP"]
+
+
+[project.urls]
+Homepage = "https://wadjet.tech/"
+Repository = "https://github.com/RafalW3bCraft/wadjet-tech"
+Issues = "https://github.com/RafalW3bCraft/wadjet-tech/issues"
+Documentation = "https://github.com/RafalW3bCraft/wadjet-tech/tree/twilio-conversation-relay/docs"

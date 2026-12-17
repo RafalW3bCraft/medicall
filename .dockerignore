@@ -5,8 +5,10 @@
 !uv.lock
 !README.md
 !LICENSE
-!medicall/
-!medicall/**
+!wadjet_tech/
+!wadjet_tech/**
 **/__pycache__/
 **/*.pyc
+**/wadjet.env
+
 **/medicall.env

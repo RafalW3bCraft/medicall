@@ -6,10 +6,10 @@ from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
 
 if (
-    not os.environ.get("MEDICALL_TEST_DSN")
-    or os.environ.get("MEDICALL_DATABASE_URL") != os.environ["MEDICALL_TEST_DSN"]
-    or urlparse(os.environ["MEDICALL_TEST_DSN"]).hostname not in ("127.0.0.1", "localhost")
-    or os.getenv("MEDICALL_OUTBOUND") == "1"
+    not os.environ.get("WADJET_TEST_DSN")
+    or os.environ.get("WADJET_DATABASE_URL") != os.environ["WADJET_TEST_DSN"]
+    or urlparse(os.environ["WADJET_TEST_DSN"]).hostname not in ("127.0.0.1", "localhost")
+    or os.getenv("WADJET_OUTBOUND") == "1"
     or os.getenv("TWILIO_PUBLIC_ORIGIN") != "http://127.0.0.1:8181"
 ):
     raise SystemExit("Start a disposable local workspace with outbound calling off.")
@@ -60,7 +60,7 @@ with sync_playwright() as p:
         page.get_by_text("Hey Call-E · ••••0000").wait_for()
         if width == 1366:
             page.get_by_text("Owner setup").click()
-            field("One-time owner code", os.environ["MEDICALL_ADMIN_SETUP"])
+            field("One-time owner code", os.environ["WADJET_ADMIN_SETUP"])
             click("Claim administrator access")
             page.get_by_text("Owner setup").wait_for(state="hidden")
         click("Close")
@@ -75,6 +75,15 @@ with sync_playwright() as p:
             click("Save access")
             page.get_by_text("user1366 · premium", exact=True).wait_for()
             click("Close")
+        click("Dashboard")
+        page.get_by_text("Your dashboard", exact=True).wait_for()
+        page.get_by_text("Security · 1 active session", exact=True).click()
+        click("Sign out other sessions")
+        with page.expect_download() as item:
+            click("Download activity report")
+        data = item.value.path().read_text()
+        assert "Wadjet Tech" in data and "synthetic-local" not in data and "2030" in data
+        click("Close")
         click("Sign out")
         click("Sign in")
         field("Username", "user" + str(width))

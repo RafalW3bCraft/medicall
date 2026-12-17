@@ -11,7 +11,7 @@ clean runtime, audit the dependency lock and publish a release decision.
 ## Original rollout plan
 
 Date: 2026-12-10 (America/New_York).
-Repository: RafalW3bCraft/medicall, PR #1, twilio-conversation-relay.
+Repository: RafalW3bCraft/wadjet-tech, PR #1, twilio-conversation-relay.
 Fetched branch and PR head: 5a2abfb5c20d48c915dbeba49cd6803443e06eee.
 Initial working tree: clean; no local changes needed stashing.
 

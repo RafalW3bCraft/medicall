@@ -1,18 +1,18 @@
 version: "3.9"
 
 services:
-  medicall:
+  wadjet_tech:
     build: .
     ports:
       - "127.0.0.1:8000:8000"
     environment:
       - APP_ENV=development
-      - DATABASE_URL=sqlite+aiosqlite:////data/medicall.db
+      - DATABASE_URL=sqlite+aiosqlite:////data/wadjet.db
     volumes:
-      - medicall_data:/data
+      - wadjet_tech_data:/data
       # Mount CALL-E token cache so the container can place real calls
       - ${HOME}/.calle-mcp:/root/.calle-mcp:ro
-    command: uvicorn medicall.api.main:app --host 0.0.0.0 --port 8000
+    command: uvicorn wadjet_tech.api.main:app --host 0.0.0.0 --port 8000
 
 volumes:
-  medicall_data:
+  wadjet_tech_data:

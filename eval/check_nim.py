@@ -5,7 +5,7 @@ import os
 
 import httpx
 
-from medicall.voice.agent import classify
+from wadjet_tech.voice.agent import classify
 
 CASES = (
     ("attendance", "Can you make Monday at ten?", "Can I move it to Wednesday?", "reschedule"),

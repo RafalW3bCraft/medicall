@@ -38,7 +38,7 @@ def main():
         WEB_CONCURRENCY="8",  # Must still start only one process.
     )
     process = subprocess.Popen(
-        [sys.executable, "-m", "medicall.demo_server"],
+        [sys.executable, "-m", "wadjet_tech.demo_server"],
         env=environment,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,

@@ -1,7 +1,7 @@
 import httpx
 import pytest
 
-from medicall.voice.agent import classify
+from wadjet_tech.voice.agent import classify
 
 
 @pytest.mark.parametrize("output", ["take_slot", "confirm, and change the booking", None])

@@ -1,25 +1,25 @@
 # Personal reminders
 
-MediCall stores one upcoming date and time per account. It does not book appointments, place background calls or deliver clinical messages. Keep medical information out of this service. The public Twilio check-in and private clinic workflow have separate storage and do not use personal accounts.
+Wadjet Tech stores one upcoming date and time per account. It does not book appointments, place background calls or deliver clinical messages. Keep medical information out of this service. The public Twilio check-in and private clinic workflow have separate storage and do not use personal accounts.
 
 ## Configure a single public listener
 
-Use the Twilio branch, Python 3.13 and `uv sync --frozen`. Serve `medicall.api.public:app` with one worker behind HTTPS. Set the following in your host's private environment. Never put values in source control, browser JavaScript, issue reports or command history.
+Use the Twilio branch, Python 3.13 and `uv sync --frozen`. Serve `wadjet_tech.api.public:app` with one worker behind HTTPS. Set the following in your host's private environment. Never put values in source control, browser JavaScript, issue reports or command history.
 
 | Setting | Purpose |
 | --- | --- |
-| MEDICALL_PUBLIC_PAGE and MEDICALL_ACCOUNTS | Set both to 1 to serve the workspace at / and isolated rehearsal at /practice. |
+| WADJET_PUBLIC_PAGE and WADJET_ACCOUNTS | Set both to 1 to serve the workspace at / and isolated rehearsal at /practice. |
 | TWILIO_PUBLIC_ORIGIN | Exact public HTTPS origin, without a path. Only that origin can use account forms. |
-| MEDICALL_DATABASE_URL | Private PostgreSQL URL. Give this app its own database. The first account request initializes tables under a transaction lock. |
-| MEDICALL_VAULT_KEY | Generate once using `cryptography.fernet.Fernet.generate_key()`. Preserve this key separately from the database. |
-| MEDICALL_ADMIN_SETUP | Generate with `secrets.token_urlsafe(36)`. Claim once through Settings → Owner setup, then remove from hosting. |
-| MEDICALL_OUTBOUND | Set to 1 for platform calls with TWILIO_ACCOUNT_SID, TWILIO_PHONE_NUMBER and TWILIO_AUTH_TOKEN configured. Setting 0 leaves personal CALL-E billing independent. |
-| NVIDIA_API_KEY and MEDICALL_WEB_AI | The optional AI matcher requires a real key and flag 1. Only send a message after opting in. The telephone classifier has its own switch through the key. |
+| WADJET_DATABASE_URL | Private PostgreSQL URL. Give this app its own database. The first account request initializes tables under a transaction lock. |
+| WADJET_VAULT_KEY | Generate once using `cryptography.fernet.Fernet.generate_key()`. Preserve this key separately from the database. |
+| WADJET_ADMIN_SETUP | Generate with `secrets.token_urlsafe(36)`. Claim once through Settings → Owner setup, then remove from hosting. |
+| WADJET_OUTBOUND | Set to 1 for platform calls with TWILIO_ACCOUNT_SID, TWILIO_PHONE_NUMBER and TWILIO_AUTH_TOKEN configured. Setting 0 leaves personal CALL-E billing independent. |
+| NVIDIA_API_KEY and WADJET_WEB_AI | The optional AI matcher requires a real key and flag 1. Only send a message after opting in. The telephone classifier has its own switch through the key. |
 
 On Render use the Docker command below for the public listener. The default Docker command instead starts both listeners for a local voice rehearsal with credentials.
 
 ```sh
-python -m uvicorn medicall.api.public:app --host 0.0.0.0 --port 8000 --workers 1 --no-access-log --no-proxy-headers
+python -m uvicorn wadjet_tech.api.public:app --host 0.0.0.0 --port 8000 --workers 1 --no-access-log --no-proxy-headers
 ```
 
 ## Use and operate
@@ -33,7 +33,7 @@ python -m uvicorn medicall.api.public:app --host 0.0.0.0 --port 8000 --workers 1
 
 ## Verify and migrate
 
-Use a disposable loopback PostgreSQL instance. Export MEDICALL_TEST_DSN pointing to it and run `uv run --extra dev pytest -q --cov=medicall`. Each database test uses an isolated schema. Run `python eval/check_workspace.py` with Playwright and Chromium against a freshly started local listener on 127.0.0.1 port 8181. Set TWILIO_PUBLIC_ORIGIN to http://127.0.0.1:8181 and MEDICALL_DATABASE_URL to the same disposable DSN. Set both workspace flags to 1, use fresh test-only secrets, and leave outbound and AI off. These tests never require provider credentials.
+Use a disposable loopback PostgreSQL instance. Export WADJET_TEST_DSN pointing to it and run `uv run --extra dev pytest -q --cov=wadjet_tech`. Each database test uses an isolated schema. Run `python eval/check_workspace.py` with Playwright and Chromium against a freshly started local listener on 127.0.0.1 port 8181. Set TWILIO_PUBLIC_ORIGIN to http://127.0.0.1:8181 and WADJET_DATABASE_URL to the same disposable DSN. Set both workspace flags to 1, use fresh test-only secrets, and leave outbound and AI off. These tests never require provider credentials.
 
 Before database expiry, select a durable private PostgreSQL destination. Rehearse an encrypted dump and restore with compatible PostgreSQL tools. For cutover, temporarily disable account writes, wait for provider attempts to settle, take a final consistent dump and restore into an empty database. Compare table counts, constraints, sequence positions and audit records. Invalidate sessions on the destination. Keep the vault key unchanged, switch only the private database URL, redeploy, and verify login, saved time, encrypted keys and permission checks before reopening. Keep the source intact for rollback until verification. If writes have resumed, reconcile changes before rolling back.
 
@@ -42,3 +42,5 @@ Before database expiry, select a durable private PostgreSQL destination. Rehears
 - Have the recipient acknowledge the time by keypress on platform calls and display the outcome separately from carrier status. Test voicemail, silence and interruption.
 - Verify phone ownership with expiring challenges. Add recovery, administrator MFA, abuse controls, budget alerts, retention and deletion procedures before broad release.
 - For clinics, integrate an authoritative calendar with explicit booking confirmation, an authenticated handoff inbox and a retry policy that checks consent first. Require a separate privacy, regulatory and vendor review before processing patient information.
+
+See [architecture and operations](architecture.md) for owner seeding, password rotation, sessions, notification setup and known service limits. Set ASSEMBLYAI_API_KEY for reviewed voice clips, NVIDIA_API_KEY plus WADJET_VISION_MODEL for date extraction, and RESEND_API_KEY plus WADJET_EMAIL_FROM for verified email. Keep secrets in the private service environment.

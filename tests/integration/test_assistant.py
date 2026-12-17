@@ -5,7 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 from twilio.request_validator import RequestValidator
 
-from medicall.api import public
+from wadjet_tech.api import public
 
 FORM = {"CallSid": "CA" + "a" * 32}
 ORIGIN = "https://voice.example.org"
@@ -14,10 +14,10 @@ TURN = {"answer": "That time works", "stage": "attendance", "consent": True}
 
 @pytest.fixture
 def browser(monkeypatch):
-    monkeypatch.setenv("MEDICALL_PUBLIC_PAGE", "1")
-    monkeypatch.setenv("MEDICALL_WEB_AI", "1")
+    monkeypatch.setenv("WADJET_PUBLIC_PAGE", "1")
+    monkeypatch.setenv("WADJET_WEB_AI", "1")
     monkeypatch.setenv("TWILIO_PUBLIC_ORIGIN", ORIGIN)
-    monkeypatch.setenv("MEDICALL_DEMO_NUMBER", "+15550100002")
+    monkeypatch.setenv("WADJET_DEMO_NUMBER", "+15550100002")
     monkeypatch.setenv("NVIDIA_API_KEY", "offline-nim")
     monkeypatch.setenv("TWILIO_AUTH_TOKEN", "offline-signing-token")
     public.recent.clear()
@@ -55,16 +55,16 @@ def test_browser_asset_allowlist(browser, monkeypatch):
         assert content.status_code == 200
         assert "offline-signing-token" not in content.text and "offline-nim" not in content.text
     assert browser.get("/assets/public.py").status_code == 404
-    monkeypatch.delenv("MEDICALL_PUBLIC_PAGE")
+    monkeypatch.delenv("WADJET_PUBLIC_PAGE")
     for path in ["/", "/assets/assistant.js", "/handoffs/", "/docs"]:
         assert browser.get(path).status_code == 404
     assert browser.post("/demo/intent", json=TURN).status_code == 404
 
 
 def test_web_ai_is_opt_in_and_constrained(browser, monkeypatch):
-    monkeypatch.setenv("MEDICALL_WEB_AI", "false")
+    monkeypatch.setenv("WADJET_WEB_AI", "false")
     assert browser.post("/demo/intent", json=TURN).status_code == 404
-    monkeypatch.setenv("MEDICALL_WEB_AI", "1")
+    monkeypatch.setenv("WADJET_WEB_AI", "1")
     for update in [
         {"consent": False},
         {"consent": "true"},

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from medicall.core.state_machine import TERMINAL_STATES, WorkflowState, assert_transition
+from wadjet_tech.core.state_machine import TERMINAL_STATES, WorkflowState, assert_transition
 
 
 def test_valid_transition_created_to_call_pending():

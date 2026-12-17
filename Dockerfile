@@ -7,10 +7,13 @@ COPY --from=ghcr.io/astral-sh/uv:0.13.13@sha256:9e1c389e8f3a953f5ae331d9ff0bc337
 
 # Copy project files
 COPY pyproject.toml uv.lock README.md LICENSE ./
-COPY medicall/ medicall/
+COPY wadjet_tech/ wadjet_tech/
 
 # Install dependencies
 RUN uv sync --frozen --no-dev --no-editable
+
+# Keep older start commands usable throughout the rolling deployment.
+RUN ln -s wadjet_tech medicall
 
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
@@ -22,4 +25,4 @@ RUN groupadd --gid 1000 render-secrets \
 USER app
 
 EXPOSE 8000
-CMD ["python", "-m", "medicall.demo_server"]
+CMD ["python", "-m", "wadjet_tech.demo_server"]

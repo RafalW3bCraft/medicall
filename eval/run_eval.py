@@ -1,14 +1,14 @@
 """
-MediCall Eval / Batch Runner
+Wadjet Tech Eval / Batch Runner
 
 Two modes:
 
   1. Scenario smoke-test (default — no CSV):
-       cd medicall && python -m eval.run_eval
+       cd wadjet-tech && python -m eval.run_eval
      Runs all 8 recorded scenarios through RecordedCallEAdapter → pass/fail table.
 
   2. Live CSV batch runner:
-       cd medicall && python -m eval.run_eval --csv path/to/appointments.json
+       cd wadjet-tech && python -m eval.run_eval --csv path/to/appointments.json
      Reads a JSON file of appointment dicts, calls each patient via
      RealCallEAdapter, and prints live console activity for every call.
 
@@ -39,13 +39,13 @@ import traceback
 from dataclasses import dataclass
 from pathlib import Path
 
-from medicall.calle.real_adapter import RealCallEAdapter
-from medicall.calle.recorded_adapter import RecordedCallEAdapter
-from medicall.core.events import InMemoryEventStore
-from medicall.core.models import Appointment, AppointmentSlot
-from medicall.core.state_machine import WorkflowState
-from medicall.engine.coordinator import CoordinationEngine
-from medicall.engine.handoff import HandoffGenerator
+from wadjet_tech.calle.real_adapter import RealCallEAdapter
+from wadjet_tech.calle.recorded_adapter import RecordedCallEAdapter
+from wadjet_tech.core.events import InMemoryEventStore
+from wadjet_tech.core.models import Appointment, AppointmentSlot
+from wadjet_tech.core.state_machine import WorkflowState
+from wadjet_tech.engine.coordinator import CoordinationEngine
+from wadjet_tech.engine.handoff import HandoffGenerator
 
 # ── Smoke-test scenarios ───────────────────────────────────────────────────────
 
@@ -209,7 +209,7 @@ async def _smoke_test() -> None:
     header = f"{'Scenario':<{col_name}}  {'Result':<{col_result}}"
     divider = "─" * len(header)
     print()
-    print("MediCall Eval Harness — Smoke Test (recorded scenarios)")
+    print("Wadjet Tech Eval Harness — Smoke Test (recorded scenarios)")
     print(divider)
     print(header)
     print(divider)
@@ -262,7 +262,7 @@ async def _run_live_batch(csv_path: str) -> None:
     total = len(appointments)
 
     print()
-    print(f"MediCall Batch Runner — {total} appointment(s) from {csv_path}")
+    print(f"Wadjet Tech Batch Runner — {total} appointment(s) from {csv_path}")
     print("=" * 60)
 
     results: list[tuple[str, str, str]] = []  # (patient_name, status, disposition)
@@ -333,7 +333,7 @@ async def _run_live_batch(csv_path: str) -> None:
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="python -m eval.run_eval",
-        description="MediCall eval harness — smoke test or live batch runner",
+        description="Wadjet Tech eval harness — smoke test or live batch runner",
     )
     parser.add_argument(
         "--csv",

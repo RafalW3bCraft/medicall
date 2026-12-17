@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://render.com/schema/render.yaml.json
 services:
   - type: web
-    name: medicall-rafalw3bcraft-demo
+    name: wadjet-tech
     runtime: docker
     branch: twilio-conversation-relay
     dockerfilePath: ./Dockerfile
