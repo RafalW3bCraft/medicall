@@ -20,12 +20,13 @@ app = FastAPI(
     version="0.1.0",
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+if staff_origin := os.getenv("MEDICALL_STAFF_ORIGIN"):
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[staff_origin],
+        allow_methods=["GET", "POST", "PATCH"],
+        allow_headers=["Content-Type", "Authorization"],
+    )
 
 app.include_router(twilio_voice.router, tags=["Twilio Voice"])
 app.include_router(appointments.router, prefix="/appointments", tags=["appointments"])

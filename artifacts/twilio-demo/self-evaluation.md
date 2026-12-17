@@ -1,5 +1,17 @@
 # ECC self-evaluation
 
+## December 17 review
+
+| Criterion | Score | Evidence and limitation |
+| --- | --- | --- |
+| Accuracy | 4/5 | Reproduced failures and verified fixes on the fetched tree. Live account status remains unknown |
+| Completeness | 3/5 | Local verification passed. Public routing, container rebuild and real audio remain open |
+| Clarity | 4/5 | The [release decision](verification.md) distinguishes this run from historical live evidence |
+| Actionability | 4/5 | Rollout and production work each have acceptance criteria. The actual assigned hostname is pending |
+| Conciseness | 4/5 | Results are summarized before the longer historical record |
+
+## Earlier review
+
 Local implementation and deployment preparation are verified; live account setup
 and phone acceptance remain dependent on the user's provider sign-ins.
 

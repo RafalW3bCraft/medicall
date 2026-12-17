@@ -146,7 +146,12 @@ class CoordinationEngine:
                     break
 
             if call_result.calle_status in {"DECLINED", "CANCELED", "CANCELLED"}:
-                record = self._transition(record, WorkflowState.CONSENT_DECLINED)
+                state = (
+                    WorkflowState.CONSENT_DECLINED
+                    if call_result.calle_status == "DECLINED"
+                    else WorkflowState.CANCELED
+                )
+                record = self._transition(record, state)
                 # Evaluate policy for declined/cancelled calls
                 decision = self.policy_engine.evaluate(call_result)
                 record.policy_decision = decision

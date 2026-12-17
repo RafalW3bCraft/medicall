@@ -33,6 +33,15 @@ class PolicyEngine:
 
     def evaluate(self, result: CallResult) -> PolicyDecision:
         """Evaluate all rules and return the first matching disposition."""
+        if result.calle_status in {"CANCELED", "CANCELLED"} and (
+            not result.intake or not result.intake.consent_given
+        ):
+            return PolicyDecision(
+                disposition="ROUTINE",
+                triggered_rules=["R04_incomplete_check_in"],
+                evidence=[],
+                workflow_action="incomplete_check_in",
+            )
         for rule_fn in self._rule_pipeline():
             decision = rule_fn(result)
             if decision is not None:

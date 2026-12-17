@@ -1,5 +1,20 @@
 # ECC security review: Twilio demo
 
+## December 17 follow-up
+
+Signed callbacks now require URL-encoded forms and a single nonblank CallSid.
+The application caps forms at 64 KiB and 256 fields and configures a 64 KiB
+WebSocket message limit. The staff API defaults to same-origin browser access.
+Loopback and Shell access still protect the staff listener. CORS provides no
+per-user authentication. Explicit stop phrases bypass model classification.
+
+The application still retains records without expiry, uses process-local
+deduplication and has no per-user staff audit trail. The original outbound
+adapter and console summaries can log names and phone details. Use synthetic
+data only. See [release checks and scope](verification.md).
+
+## Earlier review
+
 Scope: fictional appointment check-in, public Twilio callbacks and relay,
 private staff queue, runtime credentials and single-process deployment.
 No real patient data is part of this demo.

@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import time
+from contextlib import AsyncExitStack
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -27,6 +28,16 @@ CHOICES = {
     "attendance": ["confirm", "reschedule"],
     "slot": ["take_slot", "reception"],
     "changes": ["no_changes"],
+}
+WITHDRAWALS = {
+    "stop",
+    "please stop",
+    "stop please",
+    "stop the call",
+    "end the call",
+    "i withdraw consent",
+    "i withdraw my consent",
+    "i revoke my consent",
 }
 COMMON = ["concern", "stop", "unclear"]
 NVIDIA_NIM_URL = "https://integrate.api.nvidia.com/v1/chat/completions"
@@ -134,7 +145,8 @@ class RelayCall:
         question = GREETING
         reprompted = False
         try:
-            async with httpx.AsyncClient(timeout=8) as client, asyncio.timeout(180):
+            async with AsyncExitStack() as stack, asyncio.timeout(180):
+                client = None
                 while True:
                     self.last_prompt_at = None
                     event = await self._receive_turn()
@@ -146,31 +158,26 @@ class RelayCall:
                     speech = utterance.strip() if isinstance(utterance, str) else ""
                     prompt_stage = stage
                     unclear = not speech
+                    answer = " ".join(speech.lower().strip(" .,!?").replace(",", " ").split())
+                    if answer in WITHDRAWALS:
+                        result.calle_status = "DECLINED"
+                        break
                     if speech and stage == "consent":
-                        answer = " ".join(speech.lower().strip(" .,!?").replace(",", " ").split())
                         if answer in {"yes", "yes please", "i agree", "yes i agree"}:
                             intake.consent_given = True
                             result.intake = intake
                             stage = "attendance"
                             question = "Your demo visit is next Monday at ten AM. Can you make it?"
-                        elif answer in {"no", "no thanks", "no thank you", "stop"}:
-                            result.intake = intake
+                        elif answer in {"no", "no thanks", "no thank you"}:
                             result.calle_status = "DECLINED"
                             break
                         else:
                             unclear = True
                     elif speech:
+                        if client is None:
+                            client = await stack.enter_async_context(httpx.AsyncClient(timeout=8))
                         intent = await classify(client, stage, question, speech)
                         if intent == "stop":
-                            result.intake = intake.model_copy(
-                                update={
-                                    "consent_given": False,
-                                    "appointment_confirmed": False,
-                                    "reschedule_requested": False,
-                                    "rescheduled_to": None,
-                                    "patient_reports": [],
-                                }
-                            )
                             result.calle_status = "DECLINED"
                             break
                         if intent == "concern":
@@ -226,6 +233,7 @@ class RelayCall:
             WebSocketDisconnect,
             TimeoutError,
             httpx.HTTPError,
+            ImportError,
             ValueError,
             KeyError,
             IndexError,
@@ -233,7 +241,14 @@ class RelayCall:
         ):
             # Unfinished calls go through MediCall's failed-call review rule.
             pass
-        if result.calle_status == "FAILED" and not intake.consent_given:
+        if result.calle_status == "DECLINED":
+            result.intake = IntakeResult(
+                appointment_confirmed=False,
+                reschedule_requested=False,
+                consent_given=False,
+                call_completed=False,
+            )
+        elif result.calle_status == "FAILED" and not intake.consent_given:
             result.intake = intake
             result.calle_status = "CANCELED"
         return result

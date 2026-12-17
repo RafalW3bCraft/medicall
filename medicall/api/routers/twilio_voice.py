@@ -5,9 +5,10 @@ import logging
 import os
 import time
 from datetime import datetime
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlsplit
 
 from fastapi import APIRouter, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
+from starlette.datastructures import ImmutableMultiDict
 from starlette.websockets import WebSocketState
 from twilio.request_validator import RequestValidator
 from twilio.twiml.voice_response import VoiceResponse
@@ -17,6 +18,7 @@ from medicall.engine.coordinator import CoordinationEngine
 from medicall.engine.handoff import HandoffGenerator
 from medicall.voice.agent import GREETING, RelayCall, demo_appointment
 
+MAX_FORM_BYTES = 64 * 1024
 router = APIRouter(prefix="/twilio")
 logger = logging.getLogger(__name__)
 CLOSINGS = {
@@ -45,22 +47,41 @@ def validator() -> RequestValidator:
     return RequestValidator(token)
 
 
-async def signed_form(request: Request):
-    form = await request.form()
+async def signed_call_sid(request: Request) -> str:
+    signature = request.headers.get("x-twilio-signature")
+    if not signature or request.url.query:
+        raise HTTPException(403, "Invalid Twilio request")
+    media_type = request.headers.get("content-type", "").partition(";")[0].strip().lower()
+    if media_type != "application/x-www-form-urlencoded":
+        raise HTTPException(415, "Expected a URL-encoded form")
+
+    # Bound chunked requests too, before collecting or decoding form fields.
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > MAX_FORM_BYTES:
+            raise HTTPException(413, "Twilio form too large")
+        body.extend(chunk)
     try:
-        valid = validator().validate(
-            origin() + request.url.path, form, request.headers.get("x-twilio-signature", "")
+        form = ImmutableMultiDict(
+            parse_qsl(body.decode(), keep_blank_values=True, max_num_fields=256)
         )
+    except ValueError:
+        raise HTTPException(400, "Invalid form") from None
+    try:
+        valid = validator().validate(origin() + request.url.path, form, signature)
     except (KeyError, ValueError):
         raise HTTPException(503, "Twilio configuration is incomplete") from None
-    if not valid or request.url.query:
+    if not valid:
         raise HTTPException(403, "Invalid Twilio request")
-    return form
+    ids = form.getlist("CallSid")
+    if len(ids) != 1 or not isinstance(ids[0], str) or not ids[0] or ids[0].strip() != ids[0]:
+        raise HTTPException(400, "Expected one CallSid")
+    return ids[0]
 
 
 @router.post("/voice")
 async def answer(request: Request):
-    await signed_form(request)
+    await signed_call_sid(request)
     response = VoiceResponse()
     if os.getenv("NVIDIA_API_KEY", "").strip():
         connect = response.connect(action=origin() + "/twilio/complete", method="POST")
@@ -96,7 +117,7 @@ async def relay(socket: WebSocket):
         try:
             async with asyncio.timeout(10):
                 setup = await socket.receive_json()
-        except (TimeoutError, ValueError):
+        except (TimeoutError, ValueError, KeyError, TypeError):
             await socket.close(code=1008)
             return
         sid = setup.get("callSid") if isinstance(setup, dict) else None
@@ -145,8 +166,7 @@ async def relay(socket: WebSocket):
 
 @router.post("/complete")
 async def complete(request: Request):
-    form = await signed_form(request)
-    sid = form.get("CallSid")
+    sid = await signed_call_sid(request)
     record = next((r for r in store.workflows.values() if r.appointment_id == sid), None)
     response = VoiceResponse()
     message = FALLBACK

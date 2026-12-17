@@ -8,6 +8,7 @@ from pathlib import Path
 
 import uvicorn
 from dotenv import dotenv_values
+from fastapi import FastAPI
 
 from medicall.api.main import app as staff_app
 from medicall.api.public import app as public_app
@@ -34,17 +35,20 @@ def validate_environment() -> None:
 
 
 def server_configs() -> tuple[uvicorn.Config, uvicorn.Config]:
-    options = {
-        "workers": 1,
-        "proxy_headers": False,
-        "access_log": False,
-        "log_level": os.getenv("LOG_LEVEL", "info").lower(),
-        "timeout_graceful_shutdown": 10,
-    }
-    return (
-        uvicorn.Config(public_app, host="0.0.0.0", port=8000, **options),
-        uvicorn.Config(staff_app, host="127.0.0.1", port=8001, **options),
-    )
+    def listener(app: FastAPI, host: str, port: int) -> uvicorn.Config:
+        return uvicorn.Config(
+            app,
+            host=host,
+            port=port,
+            workers=1,
+            proxy_headers=False,
+            access_log=False,
+            log_level=os.getenv("LOG_LEVEL", "info").lower(),
+            timeout_graceful_shutdown=10,
+            ws_max_size=65536,
+        )
+
+    return listener(public_app, "0.0.0.0", 8000), listener(staff_app, "127.0.0.1", 8001)
 
 
 class DemoServer(uvicorn.Server):

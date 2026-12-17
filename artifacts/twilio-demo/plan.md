@@ -1,5 +1,15 @@
 # Twilio demo execution plan
 
+## December 17 follow-up
+
+Start from the verified PR tree at `19f77df`. Reproduce the baseline, test
+refusal without inference, interrupted sessions, failure recovery, malformed
+provider events and simultaneous calls. Run the signed listener smoke from a
+clean runtime, audit the dependency lock and publish a release decision.
+[Results and remaining gates](verification.md) supersede the original baseline.
+
+## Original rollout plan
+
 Date: 2026-12-10 (America/New_York).
 Repository: RafalW3bCraft/medicall, PR #1, twilio-conversation-relay.
 Fetched branch and PR head: 5a2abfb5c20d48c915dbeba49cd6803443e06eee.

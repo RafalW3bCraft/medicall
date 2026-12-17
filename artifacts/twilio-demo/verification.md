@@ -1,5 +1,67 @@
 # ECC verification and acceptance evidence
 
+## Release decision · December 17, 2026
+
+**Hold public launch and patient use.** The local fictional check-in passes the
+checks below. A judge still needs a working number. Prior notes below describe
+earlier revisions and account observations.
+
+### Changes verified against PR #1
+
+The starting Git tree matched GitHub commit `19f77df`. The initial suite
+passed 84 tests and all 11 recorded scenarios. The separate TCP smoke failed
+during refusal because HTTPX constructed a SOCKS client before consent.
+The test fixture had masked the missing transport dependency.
+
+- Three new failing checks reproduced provider-dependent refusal, a stop request
+  forwarded during an outage, and silence recorded as explicit refusal. The
+  client now opens only for a turn requiring inference. Exact withdrawal
+  phrases are handled locally. Other phrasing can still use model classification.
+  Unanswered consent closes as `incomplete_check_in` without a staff card.
+- Five further failures reproduced missing call IDs on both callback routes,
+  a binary setup error, browser wildcard access to staff data and an oversized
+  form. Both listeners now bound message sizes. The staff app defaults to
+  same-origin browser access. Use `MEDICALL_STAFF_ORIGIN` only for a trusted
+  separate web client.
+- The dependency audit flagged certifi 2026.7.22. The lock now selects
+  2026.11.20 and includes HTTPX SOCKS support. The final runtime audit was clean.
+
+### Final local checks
+
+| Check | Result |
+| --- | --- |
+| Python 3.13, frozen sync, lock check, uv pip check | Passed |
+| Source distribution, wheel and clean frozen non-editable runtime without dev dependencies | Passed |
+| `pytest -q --cov=medicall --cov-fail-under=80` | 98 passed, 3 optional live CALL-E tests skipped. 84.07% statement coverage, 98% voice agent and 91% Twilio router. One Starlette TestClient deprecation warning |
+| `python -m eval.run_eval` | 11 of 11 recorded scenarios |
+| `python -m eval.check_demo_listeners` from clean runtime | Real loopback HTTP and WS, signed decline, unsigned denial, private routes, one worker, clean shutdown |
+| `pytest -q tests/integration/test_twilio_voice.py -k overlapping` | Six simultaneous ASGI calls synchronized at the same question. Each closing and concern matched its caller |
+| Additional local TCP rehearsal | 36 calls in three groups of 12 using a stub classifier. Confirm, reschedule, decline, withdrawal, nurse and reception cases. 12 distinct review cards and 36 identical completion retries |
+| Ruff check, targeted formatting, ty check on medicall and git diff check | Passed |
+| pip-audit of frozen runtime export | No known vulnerabilities reported after update |
+| detect-secrets on tracked source excluding lockfile and video | Three findings reviewed, all synthetic test strings. History outside this snapshot was outside the scan |
+
+### Remaining integration and production work
+
+| Priority | Gate | Acceptance evidence required |
+| --- | --- | --- |
+| Demo | Render workspace | Recheck billing and GitHub access. Rebuild Docker at this revision, deploy one instance and verify the assigned HTTPS and WSS origin, public route isolation, private Shell and rollback |
+| Demo | Twilio | Confirm upgraded owning account, AI/ML addendum and dedicated voice number. Configure POST to the assigned host at `/twilio/voice`. The previous account check found Trial |
+| Demo | NVIDIA NIM | Configure the hosted keys and rerun `python -m eval.check_nim` with the configured model. Earlier live inference evidence predates this pass |
+| Demo | Telephone acceptance | Run the [call matrix](../../docs/twilio-deployment.md) and compare actual spoken times and private handoffs. Verify audible interruption, refusal and caller silence |
+| Production | Storage and delivery | Replace in-memory workflows, events, acknowledgments and deduplication with durable, transactional storage. Exercise restart, restore, repeated callbacks and cross-worker delivery |
+| Production | Clinic integration | Verify caller identity before linking a real appointment. Integrate the authoritative scheduling system, slot conflict handling, staff authentication and authorization, and acknowledged routing to a staffed queue |
+| Production | Operations and data handling | Define retention, access auditing and log redaction, including legacy CALL-E output. Validate service limits, abuse controls, metrics, alerts, load, failover and recovery. Establish CI for the checks above |
+
+This environment had no deployment credentials, live number configuration,
+NIM key or container engine. The service and account status could not be
+reconfirmed. Local TCP tests simulated the carrier and inference. They measure
+neither public availability nor telephone audio quality. The single-process
+store loses its state on restart and grows with call volume.
+
+---
+
+
 Date: 2026-12-10, America/New_York.
 Repo: RafalW3bCraft/medicall. Branch: twilio-conversation-relay. PR: #1 (draft).
 Fetched starting head: 5a2abfb5c20d48c915dbeba49cd6803443e06eee; no newer origin
