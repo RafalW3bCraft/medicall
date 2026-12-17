@@ -10,6 +10,36 @@ NVIDIA NIM classifies each completed turn. MediCall controls the spoken
 questions, validates the intake and routes it through the same coordinator,
 policy engine and staff handoff queue used by the original outbound CALL-E flow.
 
+### Try Mira, the browser assistant
+
+Open [wadjet.tech](https://wadjet.tech/) or run the public listener with no credentials.
+
+```sh
+git clone --branch twilio-conversation-relay https://github.com/RafalW3bCraft/medicall.git
+cd medicall
+uv sync --frozen
+MEDICALL_PUBLIC_PAGE=1 uv run --frozen python -m uvicorn medicall.api.public:app --host 127.0.0.1 --port 8181 --no-access-log
+```
+
+Visit http://127.0.0.1:8181. Type “yes”, “reschedule”, “Wednesday works” and “no changes”.
+Try the microphone or voice mode in a compatible browser. Browser speech providers
+may process audio remotely. Guided chat runs locally. The optional web classifier
+requires both MEDICALL_WEB_AI=1 and NVIDIA_API_KEY. After consent, the browser sends
+unmatched answers to /demo/intent for classification. A process-wide limit of
+8 classifications per minute and 120 per hour resets on restart. Browser interactions
+never write to the phone queue. Use only fictional details.
+
+Run the browser test against that local server with Playwright and Chromium installed
+using `python eval/check_assistant.py`. Set CHROMIUM_PATH for an existing browser binary.
+The test simulates speech APIs and covers four screen sizes.
+
+The free Render instance uses the public listener only. Its call button opens
+the phone dialer only when MEDICALL_DEMO_NUMBER contains an approved E.164 demo
+line, the origin is configured and both provider credentials are set. Set the number
+last, after verifying an inbound call. The literal value false disables a placeholder.
+An upgraded Twilio account is required for ConversationRelay. See the
+[submission draft](submission.md) and [release checks](artifacts/twilio-demo/launch.md).
+
 ### Run the Twilio demo
 
 1. Install Python 3.13 and uv. Run `uv sync --frozen` and copy `.env.example`
@@ -56,7 +86,7 @@ public routing.
 For public hosting, use the Render Blueprint in `render.yaml` and the
 [deployment and account setup runbook](docs/twilio-deployment.md). Enter
 `TWILIO_AUTH_TOKEN` and `NVIDIA_API_KEY` directly in the Render Dashboard.
-The deployed app uses its assigned Render URL for Twilio signatures and callbacks.
+Set TWILIO_PUBLIC_ORIGIN=https://wadjet.tech for the hosted custom domain. Without an override, the app uses the Render URL.
 Twilio trial accounts restrict callers to verified numbers. A judge dialing
 from an unverified phone needs a number on an upgraded account.
 See [verification evidence](artifacts/twilio-demo/verification.md) for simulations

@@ -13,6 +13,7 @@ from fastapi import FastAPI
 from medicall.api.main import app as staff_app
 from medicall.api.public import app as public_app
 from medicall.api.routers.twilio_voice import origin
+from medicall.voice.config import configured
 
 RENDER_SECRET_FILE = Path("/etc/secrets/medicall.env")
 REQUIRED_SECRETS = ("TWILIO_AUTH_TOKEN", "NVIDIA_API_KEY")
@@ -20,7 +21,7 @@ REQUIRED_SECRETS = ("TWILIO_AUTH_TOKEN", "NVIDIA_API_KEY")
 
 def validate_environment() -> None:
     origin()
-    missing = [name for name in REQUIRED_SECRETS if not os.getenv(name, "").strip()]
+    missing = [name for name in REQUIRED_SECRETS if not configured(os.getenv(name))]
     if not missing:
         return
     try:
@@ -29,7 +30,7 @@ def validate_environment() -> None:
         raise ValueError("Cannot read the Render runtime secret file") from None
     for name in missing:
         value = (mounted.get(name) or "").strip()
-        if not value:
+        if not configured(value):
             raise ValueError(f"Set {name} through the hosting provider's secret store")
         os.environ[name] = value
 

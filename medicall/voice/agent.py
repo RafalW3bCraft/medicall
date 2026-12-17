@@ -19,6 +19,7 @@ from medicall.core.models import (
     IntakeResult,
     PatientReport,
 )
+from medicall.voice.config import credential
 
 GREETING = (
     "Welcome to MediCall. I'm an AI appointment assistant. This is a fictional visit. "
@@ -74,7 +75,7 @@ async def classify(client: httpx.AsyncClient, stage: str, question: str, speech:
     response = await client.post(
         NVIDIA_NIM_URL,
         headers={
-            "Authorization": f"Bearer {os.environ['NVIDIA_API_KEY']}",
+            "Authorization": f"Bearer {credential('NVIDIA_API_KEY')}",
             "Accept": "application/json",
         },
         json={

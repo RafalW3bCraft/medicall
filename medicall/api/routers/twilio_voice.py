@@ -17,6 +17,7 @@ from medicall.api import store
 from medicall.engine.coordinator import CoordinationEngine
 from medicall.engine.handoff import HandoffGenerator
 from medicall.voice.agent import GREETING, RelayCall, demo_appointment
+from medicall.voice.config import configured, credential
 
 MAX_FORM_BYTES = 64 * 1024
 router = APIRouter(prefix="/twilio")
@@ -41,10 +42,7 @@ def origin() -> str:
 
 
 def validator() -> RequestValidator:
-    token = os.environ["TWILIO_AUTH_TOKEN"]
-    if not token:
-        raise ValueError("Missing Twilio token")
-    return RequestValidator(token)
+    return RequestValidator(credential("TWILIO_AUTH_TOKEN"))
 
 
 async def signed_call_sid(request: Request) -> str:
@@ -83,7 +81,7 @@ async def signed_call_sid(request: Request) -> str:
 async def answer(request: Request):
     await signed_call_sid(request)
     response = VoiceResponse()
-    if os.getenv("NVIDIA_API_KEY", "").strip():
+    if configured(os.getenv("NVIDIA_API_KEY")):
         connect = response.connect(action=origin() + "/twilio/complete", method="POST")
         connect.conversation_relay(
             url=origin().replace("https://", "wss://", 1) + "/twilio/relay",
