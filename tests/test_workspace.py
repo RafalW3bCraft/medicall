@@ -412,6 +412,31 @@ def test_vision_incomplete_dates_and_errors(monkeypatch):
     assert media.image_time(b"image") == {"visit": good}
 
 
+def test_vision_only_one_local_wall_time(monkeypatch):
+    from fastapi import HTTPException
+
+    from wadjet_tech.api import media
+
+    monkeypatch.setenv("NVIDIA_API_KEY", secrets.token_hex(32))
+    monkeypatch.setenv("WADJET_VISION_MODEL", "test")
+    good = "2030-01-26T14:45"
+    replies = iter(
+        ["unknown", good + "Z", good + " or " + good, good + ":45", "2030-01-26 14:45:00"]
+    )
+
+    def extract(url, **kwargs):
+        payload = kwargs["json"]
+        assert payload["messages"][1]["content"][0]["type"] == "image_url"
+        return result(url, 200, choices=[{"message": {"content": next(replies)}}])
+
+    monkeypatch.setattr(media.httpx, "post", extract)
+    for _ in range(4):
+        with pytest.raises(HTTPException) as err:
+            media.image_time(b"test")
+        assert err.value.status_code == 422
+    assert media.image_time(b"test") == {"visit": good}
+
+
 def test_speech_uses_provider_then_requests_deletion(users, monkeypatch):
     import base64
 

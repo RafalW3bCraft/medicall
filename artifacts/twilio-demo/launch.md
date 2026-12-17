@@ -5,7 +5,7 @@
 ## Verified in this revision
 
 - Public GitHub repository, MIT license file, explicit branch installation instructions and a new English submission draft. GitHub detected MIT on main. The implementation remains on the Twilio branch.
-- 122 tests passed with PostgreSQL, 3 optional live CALL-E checks skipped. Coverage was 87.15%. Signed test calls use a mock provider. Placeholder tokens are rejected and a disabled model produces an unavailable greeting.
+- 124 tests passed with PostgreSQL, 3 optional live CALL-E checks skipped. Coverage was 87.12%. Signed test calls use a mock provider. Placeholder tokens are rejected and a disabled model produces an unavailable greeting.
 - Chromium exercised 1366×850, 820×730, 390×844 and 320×640. Consent, rescheduling, refusal, withdrawal, staff-note simulation, local chat isolation and synthetic microphone events passed. No phone audio or real NVIDIA inference was tested by this suite.
 
 - The personal workspace was tested independently in Chromium at desktop and two phone sizes with disposable PostgreSQL accounts. It uses outbound reminders and manual phone verification. It cannot substitute for the interactive judging line.
@@ -29,3 +29,5 @@ Move account storage off temporary PostgreSQL before expiry and verify a restore
 The public site and PostgreSQL workspace responded. The seeded owner signed in, opened the protected account list and signed out. The expired session received HTTP 401. A single authorized Twilio trial call to a verified destination progressed through queued and in-progress to completed. No recipient number or provider identifier is included here. Carrier completion does not establish that the intended words played.
 
 With a configured NVIDIA key, the live practice endpoint returned the expected labels for rescheduling, accepting the proposed slot, no changes and a fictional concern. These checks do not exercise a telephone conversation. A real ConversationRelay exchange, independently reachable judge line, audio verification, a new public video and final Devpost submission remain outstanding.
+
+The live account assistant matched four commands for activity, reminder lookup, help and calling. An isolated free user received three 10-second attempts, could save and clear an India-time reminder and received HTTP 403 for the admin list. Logout invalidated further account access. The one-time test feature was disabled after the call. The earlier vision endpoint returned HTTP 410. Verify date extraction against a current multimodal endpoint and require manual confirmation before saving. AssemblyAI and Resend remain off pending private configuration.
