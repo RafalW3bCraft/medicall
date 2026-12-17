@@ -1,0 +1,44 @@
+# Personal reminders
+
+MediCall stores one upcoming date and time per account. It does not book appointments, place background calls or deliver clinical messages. Keep medical information out of this service. The public Twilio check-in and private clinic workflow have separate storage and do not use personal accounts.
+
+## Configure a single public listener
+
+Use the Twilio branch, Python 3.13 and `uv sync --frozen`. Serve `medicall.api.public:app` with one worker behind HTTPS. Set the following in your host's private environment. Never put values in source control, browser JavaScript, issue reports or command history.
+
+| Setting | Purpose |
+| --- | --- |
+| MEDICALL_PUBLIC_PAGE and MEDICALL_ACCOUNTS | Set both to 1 to serve the workspace at / and isolated rehearsal at /practice. |
+| TWILIO_PUBLIC_ORIGIN | Exact public HTTPS origin, without a path. Only that origin can use account forms. |
+| MEDICALL_DATABASE_URL | Private PostgreSQL URL. Give this app its own database. The first account request initializes tables under a transaction lock. |
+| MEDICALL_VAULT_KEY | Generate once using `cryptography.fernet.Fernet.generate_key()`. Preserve this key separately from the database. |
+| MEDICALL_ADMIN_SETUP | Generate with `secrets.token_urlsafe(36)`. Claim once through Settings → Owner setup, then remove from hosting. |
+| MEDICALL_OUTBOUND | Set to 1 for platform calls with TWILIO_ACCOUNT_SID, TWILIO_PHONE_NUMBER and TWILIO_AUTH_TOKEN configured. Setting 0 leaves personal CALL-E billing independent. |
+| NVIDIA_API_KEY and MEDICALL_WEB_AI | The optional AI matcher requires a real key and flag 1. Only send a message after opting in. The telephone classifier has its own switch through the key. |
+
+On Render use the Docker command below for the public listener. The default Docker command instead starts both listeners for a local voice rehearsal with credentials.
+
+```sh
+python -m uvicorn medicall.api.public:app --host 0.0.0.0 --port 8000 --workers 1 --no-access-log --no-proxy-headers
+```
+
+## Use and operate
+
+1. Create a username and strong unique password. Store it in a password manager. There is no password recovery yet. Sessions last 12 hours. No first registrant receives admin rights automatically.
+2. Use Settings to save a personal phone number in international format. The owner must check control of the number independently before checking its box in Admin. Changing a number clears approval. Trial accounts may also require verification at Twilio.
+3. Try “remind me tomorrow at 2 pm”. Review the local time and save. Use Call me now to review the destination, choose the billing source and consent. Speech recognition depends on browser support and may send audio to the browser vendor.
+4. Platform calls speak the saved time and hang up. The default is three attempts total with a requested 10-second provider cap. This cap does not promise a billing unit. Calls reserve one credit before submission. A definite rejection normally restores it. Check ambiguous attempts against provider logs before manual adjustment. Do not redial automatically.
+5. For a conversational reminder, save your personal [CALL-E key](https://docs.heycall-e.com/api-reference/calls) and explicitly choose it at confirmation. CALL-E receives the number, reminder time and task, and may retain audio. Provider billing and duration policies apply. No shared CALL-E fallback is used. Check Activity to refresh execution and acknowledgement status. A completed call alone cannot prove delivery. Remove a key from Settings and revoke it at the provider if compromised.
+6. Premium requests are manual. The owner can adjust remaining attempts and seconds, suspend calling, approve Premium, record payment with a receipt reference, or remove a stored key. Only its last four characters are displayed. Card data must stay out of the app. Administrative changes are logged in mc_audit. The dashboard lists up to 500 users with pending requests first.
+
+## Verify and migrate
+
+Use a disposable loopback PostgreSQL instance. Export MEDICALL_TEST_DSN pointing to it and run `uv run --extra dev pytest -q --cov=medicall`. Each database test uses an isolated schema. Run `python eval/check_workspace.py` with Playwright and Chromium against a freshly started local listener on 127.0.0.1 port 8181. Set TWILIO_PUBLIC_ORIGIN to http://127.0.0.1:8181 and MEDICALL_DATABASE_URL to the same disposable DSN. Set both workspace flags to 1, use fresh test-only secrets, and leave outbound and AI off. These tests never require provider credentials.
+
+Before database expiry, select a durable private PostgreSQL destination. Rehearse an encrypted dump and restore with compatible PostgreSQL tools. For cutover, temporarily disable account writes, wait for provider attempts to settle, take a final consistent dump and restore into an empty database. Compare table counts, constraints, sequence positions and audit records. Invalidate sessions on the destination. Keep the vault key unchanged, switch only the private database URL, redeploy, and verify login, saved time, encrypted keys and permission checks before reopening. Keep the source intact for rollback until verification. If writes have resumed, reconcile changes before rolling back.
+
+## Next release priorities
+
+- Have the recipient acknowledge the time by keypress on platform calls and display the outcome separately from carrier status. Test voicemail, silence and interruption.
+- Verify phone ownership with expiring challenges. Add recovery, administrator MFA, abuse controls, budget alerts, retention and deletion procedures before broad release.
+- For clinics, integrate an authoritative calendar with explicit booking confirmation, an authenticated handoff inbox and a retry policy that checks consent first. Require a separate privacy, regulatory and vendor review before processing patient information.

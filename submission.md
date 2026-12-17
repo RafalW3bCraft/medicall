@@ -10,7 +10,7 @@ Twilio ConversationRelay handles speech recognition, speech playback and interru
 
 ## What changed during the hackathon
 
-The earlier CALL-E project placed outbound calls. During the Twilio hackathon we added an inbound, signed Twilio webhook, an interactive WebSocket conversation, consent and withdrawal handling, NVIDIA intent classification, spoken outcomes and separate public and private listeners. We added a guided browser rehearsal at [wadjet.tech](https://wadjet.tech/) so visitors can explore the flow before calling.
+The earlier CALL-E project placed outbound calls. During the Twilio hackathon we added an inbound, signed Twilio webhook, an interactive WebSocket conversation, consent and withdrawal handling, NVIDIA intent classification, spoken outcomes and separate public and private listeners. We added a guided browser rehearsal at [wadjet.tech/practice](https://wadjet.tech/practice) so visitors can explore the flow before calling.
 
 ## Judge instructions
 
@@ -36,8 +36,8 @@ flowchart TD
 
 | Time | Show |
 | --- | --- |
-| 0:00–0:15 | Explain the missed-appointment problem and identify the fictional clinic. |
-| 0:15–1:20 | Film the physical phone placing a real inbound call. Let the audience hear permission, an interruption, the new time and the spoken confirmation. |
+| 0:00–0:15 | Open with a real call already connecting. Let viewers hear the agent answer within the first ten seconds. |
+| 0:15–1:20 | Keep the phone in frame and explain the missed visit. Let the audience hear permission, an interruption, the new time and the spoken confirmation. |
 | 1:20–2:05 | Place a second call with a fictional concern. If the private listener is available, show a sanitized review card with matching words. |
 | 2:05–2:35 | Show a refusal and explain the role of Twilio, the model and the policy engine. |
 | 2:35–2:45 | Show the public URL and explain how to try it. |

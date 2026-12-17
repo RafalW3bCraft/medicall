@@ -10,9 +10,13 @@ NVIDIA NIM classifies each completed turn. MediCall controls the spoken
 questions, validates the intake and routes it through the same coordinator,
 policy engine and staff handoff queue used by the original outbound CALL-E flow.
 
-### Try Mira, the browser assistant
+### Personal reminders
 
-Open [wadjet.tech](https://wadjet.tech/) or run the public listener with no credentials.
+Open [Mira](https://wadjet.tech/) to create an account. Save one reminder, set your own number and choose platform calling or your own Hey CALL-E account after phone approval. Calls are on demand. Check [setup, billing controls and testing](docs/personal-reminders.md). Live telephone delivery still requires provider acceptance tests. Keep medical information out.
+
+### Rehearse the hackathon workflow
+
+Open [the browser rehearsal](https://wadjet.tech/practice) or run the public listener with no credentials.
 
 ```sh
 git clone --branch twilio-conversation-relay https://github.com/RafalW3bCraft/medicall.git
@@ -33,7 +37,7 @@ Run the browser test against that local server with Playwright and Chromium inst
 using `python eval/check_assistant.py`. Set CHROMIUM_PATH for an existing browser binary.
 The test simulates speech APIs and covers four screen sizes.
 
-The free Render instance uses the public listener only. Its call button opens
+The free Render instance uses the public listener only. The rehearsal call button opens
 the phone dialer only when MEDICALL_DEMO_NUMBER contains an approved E.164 demo
 line, the origin is configured and both provider credentials are set. Set the number
 last, after verifying an inbound call. The literal value false disables a placeholder.

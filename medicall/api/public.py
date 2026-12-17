@@ -1,4 +1,4 @@
-"""Opt-in fictional browser rehearsal, isolated from signed telephone sessions."""
+"""Personal reminders, optional practice and signed Twilio sessions."""
 
 import os
 import re
@@ -12,15 +12,20 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from medicall.api import accounts
 from medicall.api.routers import twilio_voice
 from medicall.voice.agent import classify, demo_appointment
 from medicall.voice.config import configured
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 app.include_router(twilio_voice.router)
+app.include_router(accounts.router)
 ROOT = Path(__file__).parent
 PAGE = (ROOT / "welcome.html").read_text(encoding="utf-8")
-ASSETS = {name: (ROOT / name).read_bytes() for name in ("assistant.css", "assistant.js", "orb.js")}
+ASSETS = {
+    name: (ROOT / name).read_bytes()
+    for name in ("assistant.css", "assistant.js", "orb.js", "workspace.css", "workspace.js")
+}
 QUESTIONS = {
     "attendance": "Can you attend Monday at ten AM?",
     "slot": "Would Wednesday at two PM work?",
@@ -35,12 +40,12 @@ def require_page() -> None:
         raise HTTPException(404)
 
 
-def web_ai() -> bool:
-    return os.getenv("MEDICALL_WEB_AI") == "1" and configured(os.getenv("NVIDIA_API_KEY"))
+web_ai = accounts.ai_enabled
 
 
 @app.get("/", response_class=HTMLResponse)
-async def welcome() -> HTMLResponse:
+@app.get("/practice", response_class=HTMLResponse)
+async def welcome(request: Request) -> HTMLResponse:
     require_page()
     number = os.getenv("MEDICALL_DEMO_NUMBER", "").strip()
     contact = '<p id="offline">Phone demo currently offline. Try browser voice or chat.</p>'
@@ -61,6 +66,8 @@ async def welcome() -> HTMLResponse:
         .replace("__MONDAY__", str(visit.appointment_date))
         .replace("__AI__", "on" if web_ai() else "off")
     )
+    if os.getenv("MEDICALL_ACCOUNTS") == "1" and request.url.path == "/":
+        page = (ROOT / "workspace.html").read_text(encoding="utf-8")
     return HTMLResponse(
         page,
         headers={
