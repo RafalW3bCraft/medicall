@@ -1719,7 +1719,7 @@
     if (direct)
       return gated(() => call(direct[1].replace(/[”"]$/, ""), true))();
     if (/^(?:please )?(?:call|ring|phone) me( now)?[!.]?$/.test(a))
-      return gated(() => call("", true))();
+      return gated(call)();
     if (/^(please )?(call|dial|ring|phone|book)\b/.test(a))
       return reply(
         "Try “Call me and say bring the keys” or “Call +14155550123 and say bring the keys”. Include a country code and no spaces in the number. Get the recipient’s permission before calling. Scheduled calling isn’t available.",
