@@ -28,6 +28,7 @@ class WorkflowState(StrEnum):
     ESCALATION = "ESCALATION"
     NO_ANSWER = "NO_ANSWER"
     RETRY_PENDING = "RETRY_PENDING"
+    CANCELED = "CANCELED"
     CONSENT_DECLINED = "CONSENT_DECLINED"
     COMPLETED = "COMPLETED"
     VALIDATION_FAILED = "VALIDATION_FAILED"
@@ -63,6 +64,7 @@ TRANSITIONS: dict[WorkflowState, frozenset[WorkflowState]] = {
         {
             WorkflowState.CONNECTED,
             WorkflowState.NO_ANSWER,
+            WorkflowState.CANCELED,
             WorkflowState.CONSENT_DECLINED,  # DECLINED terminal from CALL-E
         }
     ),
@@ -90,6 +92,7 @@ TRANSITIONS: dict[WorkflowState, frozenset[WorkflowState]] = {
         {WorkflowState.RETRY_PENDING, WorkflowState.COMPLETED}
     ),
     WorkflowState.RETRY_PENDING: frozenset({WorkflowState.CALL_PENDING}),
+    WorkflowState.CANCELED: frozenset({WorkflowState.COMPLETED}),
     WorkflowState.CONSENT_DECLINED: frozenset({WorkflowState.COMPLETED}),
     WorkflowState.COMPLETED: frozenset(),  # terminal
 }

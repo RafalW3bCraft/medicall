@@ -10,7 +10,7 @@ import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from wadjet_tech.api.routers import appointments, handoffs
+from wadjet_tech.api.routers import appointments, handoffs, twilio_voice
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
 
@@ -20,13 +20,15 @@ app = FastAPI(
     version="0.1.0",
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+if staff_origin := os.getenv("WADJET_STAFF_ORIGIN"):
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[staff_origin],
+        allow_methods=["GET", "POST", "PATCH"],
+        allow_headers=["Content-Type", "Authorization"],
+    )
 
+app.include_router(twilio_voice.router, tags=["Twilio Voice"])
 app.include_router(appointments.router, prefix="/appointments", tags=["appointments"])
 app.include_router(handoffs.router, prefix="/handoffs", tags=["handoffs"])
 

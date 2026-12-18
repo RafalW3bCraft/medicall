@@ -1,10 +1,118 @@
 # Wadjet Tech
+[Architecture and user lifecycle](docs/architecture.md) · [Release review](artifacts/twilio-demo/launch.md)
+
 
 [Open wadjet.tech](https://wadjet.tech/) · [Try a check-in](https://wadjet.tech/practice) · [Application source](https://github.com/RafalW3bCraft/wadjet-tech/tree/twilio-conversation-relay) · [Setup and operations](https://github.com/RafalW3bCraft/wadjet-tech/blob/twilio-conversation-relay/docs/personal-reminders.md) · [MIT license](LICENSE)
 
 Wadjet Tech helps people remember an upcoming visit. Mira accepts a time by text or voice, asks for confirmation and can place a reminder call to an approved phone. A separate Twilio check-in explores consent, rescheduling and staff review with fictional appointments.
 
 **Release status** — The public application runs on the `twilio-conversation-relay` branch. The default branch contains the original CALL-E coordinator. Telephone delivery requires provider setup and verification. Keep real medical data out of this preview.
+
+**Twilio Voice AI Hackathon · Track 1 · [MIT license](LICENSE)**
+
+Callers can rehearse a pre-visit check-in with a fictional clinic in English.
+Try confirming Monday's visit, moving it to Wednesday, or leaving a made-up
+concern for the demo nurse queue. Twilio Conversation Relay answers the phone,
+converts speech to text and plays interruptible replies. After explicit consent,
+NVIDIA NIM classifies completed answers. Explicit withdrawal and simple corrections are handled locally. Wadjet Tech controls the spoken
+questions, validates the intake and routes it through the same coordinator,
+policy engine and staff handoff queue used by the original outbound CALL-E flow.
+
+### Personal reminders
+
+Open [Mira](https://wadjet.tech/) to create an account. After phone approval, try “Call me and say bring the blue folder”. Review the number and message, then choose Twilio or your own Hey CALL-E account. A reminder is optional. For a direct Twilio message, any active member with credit can enter a consenting recipient’s number under Voice message. Neither person needs a saved Wadjet number. Twilio trials can only dial destinations verified by Twilio. Calls are on demand. Check [setup, billing controls and testing](docs/personal-reminders.md). Live telephone delivery still requires provider acceptance tests. Keep medical information out.
+
+### Rehearse the hackathon workflow
+
+Open [the browser rehearsal](https://wadjet.tech/practice) or run the public listener with no credentials.
+
+```sh
+git clone --branch twilio-conversation-relay https://github.com/RafalW3bCraft/wadjet-tech.git
+cd wadjet-tech
+uv sync --frozen
+WADJET_PUBLIC_PAGE=1 uv run --frozen python -m uvicorn wadjet_tech.api.public:app --host 127.0.0.1 --port 8181 --no-access-log
+```
+
+Visit http://127.0.0.1:8181. Type “yes”, “reschedule”, “Wednesday works” and “no changes”.
+To test a correction, pick Wednesday again, then say “Actually, keep Monday” before finishing.
+The demo drops the tentative selection, asks about Monday again and waits for a fresh answer.
+See the [judge walkthrough and video plan](submission.md).
+Try the microphone or voice mode in a compatible browser. Browser speech providers
+may process audio remotely. Guided chat runs locally. The optional web classifier
+requires both WADJET_WEB_AI=1 and NVIDIA_API_KEY. After consent, the browser sends
+unmatched answers to /demo/intent for classification. A process-wide limit of
+8 classifications per minute and 120 per hour resets on restart. Browser interactions
+never write to the phone queue. Use only fictional details.
+
+Run the browser test against that local server with Playwright and Chromium installed
+using `python eval/check_assistant.py`. Set CHROMIUM_PATH for an existing browser binary.
+The test simulates speech APIs and covers four screen sizes.
+
+The free Render instance uses the public listener only. The rehearsal call button opens
+the phone dialer only when WADJET_DEMO_NUMBER contains an approved E.164 demo
+line, the origin is configured and both provider credentials are set. Set the number
+last, after verifying an inbound call. The literal value false disables a placeholder.
+In an account-enabled deployment, the owner can open Admin → Check Twilio setup.
+This read-only check reports the account type, inbound webhook match, demo number
+match and whether a model key is configured. It also compares existing members
+with Twilio caller IDs. A match alone cannot prove present ownership or permission.
+Run the interactive call checks separately to verify audio, latency and routing.
+An upgraded Twilio account is required for ConversationRelay. See the
+[submission draft](submission.md) and [release checks](artifacts/twilio-demo/launch.md).
+
+### Run the Twilio demo
+
+1. Install Python 3.13 and uv. Run `uv sync --frozen` and copy `.env.example`
+   to `.env`. Set `TWILIO_AUTH_TOKEN` to the number-owning account's auth token,
+   `NVIDIA_API_KEY` to a hosted NVIDIA NIM key, and `TWILIO_PUBLIC_ORIGIN` to
+   your public HTTPS origin (for example `https://voice.example.org`).
+   The default is `nvidia/nemotron-3.5-lightning-30b-a3b`. Generate a key from
+   its [NVIDIA Build page](https://build.nvidia.com/nvidia/nemotron-3.5-lightning-30b-a3b/build).
+   Run `uv run --env-file .env python -m eval.check_nim` to verify the NVIDIA key
+   and classifier with fictional prompts before connecting Twilio.
+2. Run `uv run --env-file .env python -m wadjet_tech.demo_server`.
+   This starts one worker process with a public listener on port 8000 exposing
+   only `/twilio/*` and the full staff API on **127.0.0.1:8001**. Both share the
+   same in-memory store. Use exactly one long-running instance; data resets on
+   restart. Forward only `/twilio/*` from the public HTTPS proxy to port 8000,
+   including WebSocket upgrades on `/twilio/relay`.
+   For example, with Caddy on the same host and DNS pointing to it:
+
+   ```caddyfile
+   voice.example.org {
+       reverse_proxy /twilio/* 127.0.0.1:8000
+   }
+   ```
+
+3. Complete [Conversation Relay onboarding](https://www.twilio.com/docs/voice/conversationrelay/onboarding).
+   On your voice-capable Twilio number, set **A call comes in** to **Webhook**,
+   **HTTP POST**, `https://YOUR-HOST/twilio/voice`. The app validates Twilio's
+   signatures on both callbacks and the WebSocket handshake.
+4. Dial that number. Say “yes”, then “I can't make Monday”, “Wednesday works”,
+   and “no changes”. Listen for the new time before the call ends. On a second
+   call, report a fictional concern after consent. Check the resulting card
+   privately with `curl 'http://127.0.0.1:8001/handoffs/?pending_only=true'`,
+   then open `/handoffs/{id}` to read the caller's words. The private
+   `/appointments/{CallSid}` response includes the saved appointment date/time;
+   the spoken reschedule closing uses those same values.
+   Twilio and the model provider may charge for live calls. This line uses
+   fictional appointments and never books a visit in a clinic system.
+
+For local protocol tests, run `uv run --extra dev pytest tests/integration/test_twilio_voice.py`.
+They exercise signed TwiML webhooks and WebSocket turns with simulated model
+responses. A real call also verifies telephone audio, live model access and
+public routing.
+
+For public hosting, use the Render Blueprint in `render.yaml` and the
+[deployment and account setup runbook](docs/twilio-deployment.md). Enter
+`TWILIO_AUTH_TOKEN` and `NVIDIA_API_KEY` directly in the Render Dashboard.
+Set TWILIO_PUBLIC_ORIGIN=https://wadjet.tech for the hosted custom domain. Without an override, the app uses the Render URL.
+Twilio trial accounts restrict callers to verified numbers. A judge dialing
+from an unverified phone needs a number on an upgraded account.
+See [verification evidence](artifacts/twilio-demo/verification.md) for simulations
+and outstanding real-phone checks. PR #1 stays a draft until a real call succeeds.
+
+---
 
 **Pre-arrival care coordination powered by CALL-E.**
 

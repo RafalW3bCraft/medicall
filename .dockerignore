@@ -1,0 +1,14 @@
+# Allowlist the image build context. Never send local credentials or caches.
+*
+!Dockerfile
+!pyproject.toml
+!uv.lock
+!README.md
+!LICENSE
+!wadjet_tech/
+!wadjet_tech/**
+**/__pycache__/
+**/*.pyc
+**/wadjet.env
+
+**/medicall.env
