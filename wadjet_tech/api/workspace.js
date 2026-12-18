@@ -556,7 +556,7 @@
   }
   $("dash").onclick = () => guard(dashboard);
   $("register").onclick = () => guard(() => auth(true));
-  function auth(register = false) {
+  function auth(register = false, reviewDraft = null) {
     const n = field("Username", "text", "", {
       required: true,
       minLength: 3,
@@ -593,6 +593,7 @@
           ? "Choose a username and at least 12 characters for your password. Save it securely. Account recovery is not yet available."
           : "Sign in to manage your reminder and calling preferences.",
       ),
+      ...(reviewDraft ? [info("Your call draft will open for review. Signing in won’t dial.")] : []),
       form(
         title,
         async () => {
@@ -605,6 +606,7 @@
           await load();
           close();
           home();
+          if (reviewDraft) await reviewDraft();
         },
         n.l,
         hint,
@@ -613,7 +615,7 @@
         reveal.l,
       ),
       btn(register ? "Already registered? Sign in" : "Create an account", () =>
-        auth(!register),
+        auth(!register, reviewDraft),
       ),
     );
   }
@@ -1178,7 +1180,24 @@
     reply("Cancelled. No call was placed.");
     msg.focus();
   }
-  async function call(draft = "", custom = false, destination = null) {
+  const indianMobile = (digits) => /^[6-9]\d{9}$/.test(digits);
+  function reviewNumber(digits, draft) {
+    if (indianMobile(digits)) {
+      if (zone === "Asia/Kolkata")
+        return call(draft, true, "+91" + digits, true);
+      showPlan(
+        node("h3", "Which country is this number in?"),
+        info(digits),
+        info(draft, "readback"),
+        btn("Use India (+91)", () => call(draft, true, "+91" + digits, true)),
+        btn("Enter country code", () => call(draft, true, digits)),
+        btn("Cancel", cancelPlan),
+      );
+      return;
+    }
+    return call(draft, true, digits);
+  }
+  async function call(draft = "", custom = false, destination = null, addedIndia = false) {
     clearPlan();
     await load();
     if (user.disabled)
@@ -1198,7 +1217,8 @@
         ),
         btn("Open settings", settings),
       );
-    if ((!draft || (custom && !destination && !user.approved)) && !canUseVisit) {
+    const needsCode = destination && !destination.startsWith("+");
+    if ((!draft || needsCode || (custom && !destination && !user.approved)) && !canUseVisit) {
       const to = node("input");
       to.id = "callTo";
       to.type = "tel";
@@ -1225,17 +1245,15 @@
             to.focus();
             return error("Enter the recipient number with its country code.");
           }
+          const message = field.value.trim().replace(/\s+/g, " ");
+          if (indianMobile(number)) return reviewNumber(number, message);
           if (number && !/^\+[1-9][0-9]{7,14}$/.test(number)) {
             to.focus();
             return error(
               "Include + and the country code, for example +14155550123.",
             );
           }
-          return call(
-            field.value.trim().replace(/\s+/g, " "),
-            true,
-            number || null,
-          );
+          return call(message, true, number || null);
         },
         "primary",
       );
@@ -1263,6 +1281,7 @@
       node("h3", draft ? "Your voice message" : "Call about your reminder"),
       info(summary, "readback"),
       ...(destination ? [info("Recipient " + destination)] : []),
+      ...(addedIndia ? [info("India (+91) added. Check the country and number before calling.")] : []),
     ];
     const edit = btn("Edit", () =>
       draft ? editMessage() : (clearPlan(), visit()),
@@ -1373,7 +1392,7 @@
       review.seconds >= 10
     )
       items.push(
-        info("Twilio asks the listener to press 1 to confirm receipt. Twilio trial accounts can call only destinations verified by Twilio."),
+        info("The call starts with “Automated message.” After your words, Twilio asks the listener to press 1 to confirm receipt. Trial accounts can call only destinations verified by Twilio."),
       );
     items.push(
       info("The selected service receives the destination number and message."),
@@ -1533,7 +1552,7 @@
     open(
       "How it works",
       info(
-        "Sign in, select Voice message and enter the international number and message. Confirm the recipient’s permission and use one platform call. Twilio trial restrictions apply.",
+        "Try “Call to +1 415 555 0123 and say bring the folder” or select Voice message. Check the country code, confirm permission and use one platform call. Twilio trial restrictions apply.",
       ),
       info(
         "For “Call me” and personal reminders, save and verify your own phone in Settings. Type “call me and say bring my keys” to review an immediate call. A reminder is optional. Saving a time never dials automatically.",
@@ -1653,6 +1672,17 @@
       return reply(
         "Hi! What can I help with? I can send a voice message to a number you enter with permission, save a reminder or show recent calls.",
       );
+    const recipient = text.match(
+      /^(?:please\s+)?(?:call|ring|dial|phone)\s+(?:to\s+)?(\+?\d[\d ().-]{5,26}\d)(?:\s+now)?(?:,?\s*(?:and\s+)?(?:say|tell them|read|with (?:the )?message|about|:)[ :,“"]+(.+))?[.!?]?$/i,
+    );
+    if (recipient) {
+      const digits = recipient[1].replace(/[ ().-]/g, "");
+      const draft = (recipient[2] || "").replace(/[”"]$/, "").trim();
+      const review = () => reviewNumber(digits, draft);
+      if (/^\+?[1-9]\d{7,14}$/.test(digits))
+        return user ? review() : auth(false, review);
+      return reply("Check the number and include + and the country code.");
+    }
     if (
       user &&
       /\b(how many|remaining|left|balance|credits?)\b/.test(a) &&
@@ -1706,13 +1736,6 @@
         reply(label() + " · " + user.zone);
         card();
       });
-    const recipient = text.match(
-      /^(?:please )?(?:call|ring|dial|phone) (\+[1-9][0-9]{7,14})(?: now)?(?:(?: and)?(?: say| tell them| read| with (?:the )?message| about|:)[ :,“"]+(.+))?$/i,
-    );
-    if (recipient)
-      return gated(() =>
-        call((recipient[2] || "").replace(/[”"]$/, ""), true, recipient[1]),
-      )();
     const direct = text.match(
       /^(?:please )?(?:call|ring|phone) me(?: now)?(?: and)?(?: say| tell me| read| with (?:the )?message|:)[ :,“"]+(.+)/i,
     );
@@ -1722,7 +1745,7 @@
       return gated(call)();
     if (/^(please )?(call|dial|ring|phone|book)\b/.test(a))
       return reply(
-        "Try “Call me and say bring the keys” or “Call +14155550123 and say bring the keys”. Include a country code and no spaces in the number. Get the recipient’s permission before calling. Scheduled calling isn’t available.",
+        "Try “Call me and say bring the keys” or “Call to +1 415 555 0123 and say bring the keys”. Confirm the country code and recipient’s permission before calling. Scheduled calling isn’t available.",
       );
     const suggestion = suggestedTime(a);
     if (suggestion) return gated(() => visit(suggestion))();

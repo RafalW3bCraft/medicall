@@ -3,7 +3,7 @@
 import os
 import re
 import secrets
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
 import httpx
@@ -42,6 +42,10 @@ def main():
         if host == "api.twilio.com":
             if request.method == "POST":
                 assert b"TimeLimit=10" in request.content
+                fields = parse_qs(request.content.decode())
+                if fields["To"] == ["+918123456789"]:
+                    assert "gracious, ashi as la vida" in fields["Twiml"][0]
+                    return httpx.Response(400, json={"code": 21219}, request=request)
                 result = {"sid": "CA" + uuid4().hex, "status": "queued"}
             elif request.url.path.endswith("/OutgoingCallerIds.json"):
                 result = {

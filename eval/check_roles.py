@@ -15,10 +15,10 @@ errors = []
 
 
 class Workspace:
-    def __init__(self, browser, width=390):
+    def __init__(self, browser, width=390, zone="Asia/Kolkata"):
         self.page = browser.new_context(
             viewport={"width": width, "height": 844},
-            timezone_id="Asia/Kolkata",
+            timezone_id=zone,
             reduced_motion="reduce",
         ).new_page()
         self.page.on("pageerror", lambda exc: errors.append(exc))
@@ -75,6 +75,44 @@ with sync_playwright() as p:
     fresh.authenticate("directuser", True)
     fresh.click("Sign out")
     fresh.authenticate("directuser")
+    script = "gracious, ashi as la vida"
+    local = "8123456789"
+    command = f"call to {local} and say {script}"
+    submitted = []
+    fresh.page.on("request", lambda r: submitted.append(r) if r.url.endswith("/call") else None)
+    fresh.field("Message Mira", command)
+    fresh.click("Send message")
+    fresh.verify("Recipient +91" + local)
+    expect(fresh.page.locator(".readback")).to_have_text(script)
+    fresh.verify("India (+91)")
+    assert not submitted
+    fresh.click("Cancel")
+    fresh.page.evaluate("""() => {
+        window.SpeechRecognition = class {
+            start() { window.testVoice = this; }
+            abort() {}
+        };
+    }""")
+    fresh.click("Speak to Mira")
+    fresh.click("Use microphone")
+    fresh.page.evaluate(
+        "text => window.testVoice.onresult({results: [[{transcript: text}]]})",
+        "Call to 81234 56789, and say " + script,
+    )
+    fresh.idle()
+    fresh.verify("Recipient +91" + local)
+    expect(fresh.page.locator(".readback")).to_have_text(script)
+    fresh.click("Cancel")
+    fresh.field("Message Mira", "Do not call to " + local + " and say hello")
+    fresh.click("Send message")
+    fresh.verify("No call was placed")
+    assert not submitted
+    fresh.field("Message Mira", "Call to +1 (415) 555-0123 and say check the balance")
+    fresh.click("Send message")
+    fresh.verify("Recipient +14155550123")
+    expect(fresh.page.locator(".readback")).to_have_text("check the balance")
+    fresh.click("Cancel")
+    print("PASS typed and spoken direct drafts, grouping, exact text, negation, no early calls")
     fresh.click("Voice message")
     fresh.field("Recipient number", "+1 415 555 0123")
     fresh.field("What should I say?", "Hi, bring the folder")
@@ -97,6 +135,40 @@ with sync_playwright() as p:
     fresh.click("Close")
     fresh.click("Sign out")
     print("PASS new member login, no saved phone, direct Twilio mock, consent, receipt and credit")
+    trial = Workspace(browser, 390, "America/New_York")
+    attempts = []
+    trial.page.on("request", lambda r: attempts.append(r) if r.url.endswith("/call") else None)
+    trial.field("Message Mira", command)
+    trial.click("Send message")
+    trial.verify("Your call draft will open for review")
+    trial.click("Create an account")
+    trial.field("Username", "trialqa")
+    trial.field("Password", password)
+    trial.click("Create account")
+    trial.verify("Which country")
+    trial.click("Use India (+91)")
+    trial.verify("Recipient +91" + local)
+    expect(trial.page.locator(".readback")).to_have_text(script)
+    trial.click("Use one platform call")
+    trial.verify("Confirm the recipient’s permission")
+    assert not attempts
+    trial.check("I have the recipient’s permission to send this automated message now.")
+    trial.click("Use one platform call")
+    trial.verify("Twilio · rejected")
+    trial.verify("No platform credit used")
+    trial.click("Activity")
+    trial.verify("Twilio trial requires destination verification")
+    trial.verify("Recipient ••••" + local[-4:])
+    trial.click("Close")
+    trial.click("Dashboard")
+    trial.verify("3 platform calls left")
+    trial.click("Close")
+    trial.click("Sign out")
+    assert len(attempts) == 1
+    payload = attempts[0].post_data_json
+    assert payload["destination"] == "+91" + local and payload["message"] == script
+    assert payload["provider"] == "twilio" and payload["backup"] is None
+    print("PASS signed-out draft, country choice, single Twilio rejection and credit restoration")
     member = Workspace(browser)
     member.authenticate("member", True)
     assert not member.page.locator("#admin").is_visible()

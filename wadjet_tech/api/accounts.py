@@ -680,7 +680,9 @@ def provider_request(u, record, creating):
                     method="POST",
                     action=origin + "/twilio/acknowledge",
                 )
-                gather.say("Automated message. " + record["message"] + " Press one.")
+                gather.say("Automated message.")
+                gather.say(record["message"])
+                gather.say("Press one.")
             else:
                 xml.say("Automated message. " + record["message"])
         else:
@@ -941,7 +943,8 @@ def call(request, action, data):
                 trial_rejection = True
                 details["reason"] = (
                     "Twilio trial requires destination verification. "
-                    "The account owner can upgrade Twilio. No platform credit used."
+                    "Ask the owner to verify the number in Twilio before retrying. "
+                    "No platform credit used."
                 )
         r.raise_for_status()
         payload = r.json()

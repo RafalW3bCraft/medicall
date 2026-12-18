@@ -876,6 +876,32 @@ def test_twilio_receipt_without_redial_or_raw_payload(users, monkeypatch):
     assert not accounts.voice_metrics(dict(duration="bad", price=PHONE, price_unit="USD"))
 
 
+def test_direct_script_is_spoken_separately_once(users, monkeypatch):
+    from xml.etree import ElementTree
+
+    _, member = users
+    script = "gracious, ashi as la vida"
+    submissions = []
+
+    def submit(url, data, **kwargs):
+        submissions.append(data)
+        return result(url, sid="CA123", status="queued")
+
+    monkeypatch.setattr(httpx, "post", submit)
+    body = order(member) | dict(message=script, destination=PHONE, recipient_consent=True)
+    for _ in range(2):
+        assert send(member, "call", **body)["status"] == "queued"
+    assert len(submissions) == 1
+    data = submissions[0]
+    assert data["To"] == PHONE and data["TimeLimit"] == 10
+    xml = ElementTree.fromstring(data["Twiml"])
+    assert [s.text for s in xml.findall("Gather/Say")] == [
+        "Automated message.", script, "Press one."
+    ]
+    assert xml.find("Hangup") is not None
+    assert send(member, "me")["credits"] == 2
+
+
 @pytest.mark.parametrize("direct", [False, True])
 def test_twilio_trial_rejection_reason_and_refund(users, monkeypatch, direct):
     owner, member = users
