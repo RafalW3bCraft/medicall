@@ -168,7 +168,7 @@
           : "Connect your phone"
       : "";
     $("deskCredits").textContent = user
-      ? user.credits + " credits · " + user.seconds + "s per call"
+      ? user.credits + (user.credits === 1 ? " credit · " : " credits · ") + user.seconds + "s per call"
       : "";
     if (!user) voiceAccount = null;
     arm();
@@ -531,7 +531,7 @@
           user.plan +
           " · " +
           user.credits +
-          " platform calls left · " +
+          (user.credits === 1 ? " platform call left · " : " platform calls left · ") +
           user.seconds +
           " sec limit",
         "notice",
@@ -960,6 +960,8 @@
         info(!check.lookup ? "Could not check Twilio caller IDs."
           : "Members with a matching Twilio caller ID · " +
             (matches.map((u) => u.username + " (••••" + u.phone.slice(-4) + ")").join(", ") || "none")),
+        ...(check.lookup ? [info("Unlinked Twilio caller IDs · " +
+          (check.unlinked.map((end) => "••••" + end).join(", ") || "none"))] : []),
         info("Provider matches do not grant member approval or permission to call."),
       );
     });
@@ -1065,11 +1067,13 @@
           );
         }
       entry.dataset.user = u.username;
+      entry.dataset.ending = u.phone ? u.phone.slice(-4) : "";
       list.append(entry);
     }
     search.i.oninput = () => {
+      const term = search.i.value.trim().toLowerCase();
       for (const item of list.children)
-        item.hidden = !item.dataset.user.includes(search.i.value.toLowerCase());
+        item.hidden = !item.dataset.user.includes(term) && item.dataset.ending !== term;
     };
     open(
       "Admin dashboard",
@@ -1079,6 +1083,7 @@
       provider,
       results,
       search.l,
+      node("small", "Search by username or the last four digits of a saved phone."),
       list,
       section(
         "Recent admin changes",
@@ -1102,7 +1107,7 @@
     );
   }
   $("admin").onclick = () => guard(admin);
-  async function activity() {
+  async function activity(checkedId = null, metrics = {}) {
     await load();
     const list = node("div");
     for (const item of user.calls) {
@@ -1124,7 +1129,20 @@
             new Date(item.created).toLocaleString(),
         ),
       );
-      if (
+      const settled = ["completed", "acknowledged"].includes(item.status);
+      const twilio = item.provider === "twilio";
+      if (item.id === checkedId && twilio) {
+        const receipt = node("small");
+        receipt.setAttribute("role", "status");
+        const parts = [];
+        if (metrics.duration != null) parts.push("Duration · " + metrics.duration + " sec");
+        if (metrics.connectivity_charge)
+          parts.push("Connectivity only · " + metrics.connectivity_charge);
+        else if (settled) parts.push("Charge pending. Check again later.");
+        receipt.textContent = parts.join(" · ");
+        line.append(receipt);
+      }
+      if (item.status === "completed" || (settled && twilio) ||
         ![
           "completed",
           "acknowledged",
@@ -1139,10 +1157,10 @@
       )
         line.append(
           btn(
-            "Check status",
+            settled && twilio ? "Check duration and charge" : "Check status",
             async () => {
-              await api("refresh", { id: item.id });
-              await activity();
+              const details = await api("refresh", { id: item.id });
+              await activity(item.id, details);
             },
             "",
           ),
@@ -1437,7 +1455,7 @@
                 ". " +
                 (result.status === "unknown"
                   ? "Delivery is uncertain. Check Activity before retrying."
-                  : "Open Activity to check the outcome."),
+                  : result.reason || "Open Activity to check the outcome."),
             );
             await load();
           },

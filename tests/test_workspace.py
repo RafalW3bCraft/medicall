@@ -777,6 +777,7 @@ def test_owner_can_diagnose_twilio_without_calling_or_approving(users, monkeypat
     before = send(c, "me")
     check = send(owner, "voice-check")
     assert check["matches"] == [before["id"]]
+    assert check["unlinked"] == ["0177"]
     assert check["webhook"] == "matched" and check["plan"] == "Trial"
     assert PHONE not in str(check) and other not in str(check)
     line["voice_application_sid"] = "another-app"
@@ -785,3 +786,45 @@ def test_owner_can_diagnose_twilio_without_calling_or_approving(users, monkeypat
     assert send(owner, "me")["credits"] == 3
     monkeypatch.setattr(httpx, "get", lambda url, **kw: result(url, 403))
     send(owner, "voice-check", 503)
+
+
+def test_twilio_receipt_without_redial_or_raw_payload(users, monkeypatch):
+    owner, member = users
+    prepare(owner, member)
+    requests = []
+
+    def dial(url, **kw):
+        requests.append(url)
+        return result(url, sid="CA123", status="queued")
+
+    monkeypatch.setattr(httpx, "post", dial)
+    order_data = order(member)
+    send(member, "call", **order_data)
+    payload = dict(sid="CA123", status="completed", duration="9", price=None, to=PHONE)
+    monkeypatch.setattr(httpx, "get", lambda url, **kw: result(url, 200, **payload))
+    check = dict(id=order_data["id"])
+    first = send(member, "refresh", **check)
+    assert first["duration"] == 9 and "connectivity_charge" not in first
+    payload.update(price="-0.04960", price_unit="USD", status="ringing")
+    second = send(member, "refresh", **check)
+    assert second["connectivity_charge"] == "USD 0.04960"
+    assert second["status"] == "completed" and PHONE not in str(second)
+    payload.update(sid="CA456")
+    send(member, "refresh", 502, **check)
+    assert len(requests) == 1 and send(member, "me")["credits"] == 2
+    assert not accounts.voice_metrics(dict(duration="bad", price=PHONE, price_unit="USD"))
+
+
+def test_twilio_trial_rejection_reason_and_refund(users, monkeypatch):
+    owner, member = users
+    prepare(owner, member)
+    monkeypatch.setattr(
+        httpx,
+        "post",
+        lambda url, **kw: httpx.Response(
+            400, json={"code": 21219, "message": PHONE}, request=httpx.Request("POST", url)
+        ),
+    )
+    outcome = send(member, "call", **order(member))
+    assert outcome["status"] == "rejected" and "verification" in outcome["reason"]
+    assert PHONE not in str(outcome) and send(member, "me")["credits"] == 3

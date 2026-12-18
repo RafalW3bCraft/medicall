@@ -337,11 +337,15 @@ def admin(db, u, action, data):
         throttle()
         summary, verified = voice_checks.inspect_voice()
         # Return only existing member IDs to this owner. No provider response leaves the server.
-        summary["matches"] = [
-            item["id"]
+        linked = {
+            item["phone"]: item["id"]
             for item in db.execute("SELECT id,phone FROM mc_users WHERE phone IS NOT NULL")
             if item["phone"] in verified
-        ]
+        }
+        summary["matches"] = list(linked.values())
+        summary["unlinked"] = sorted(
+            number[-4:] for number in verified - linked.keys() if PHONE.fullmatch(number)
+        )
         return summary
     if action == "users":
         users = db.execute(
@@ -777,6 +781,19 @@ def refund(db, u):
     )
 
 
+def voice_metrics(payload):
+    """Return only Twilio connection metadata for an explicit status check."""
+    duration = str(payload.get("duration", ""))
+    price = str(payload.get("price", ""))
+    unit = str(payload.get("price_unit", ""))
+    metrics = {}
+    if re.fullmatch(r"[0-9]{1,6}", duration):
+        metrics["duration"] = int(duration)
+    if re.fullmatch(r"-?[0-9]{1,8}(?:[.][0-9]{1,10})?", price) and re.fullmatch(r"[A-Z]{3}", unit):
+        metrics["connectivity_charge"] = unit + " " + price.removeprefix("-")
+    return metrics
+
+
 def call(request, action, data):
     trial = action == "trial-test"
     creating = action in ("call", "trial-test")
@@ -896,6 +913,7 @@ def call(request, action, data):
             return {k: record[k] for k in ("status", "provider", "fallback_from")}
     # Commit the reservation before dialing. Never retry an ambiguous submission.
     rejected = False
+    details = {}
     try:
         depleted = backup and record["provider"] == "twilio" and routing.empty_platform_balance()
         if not depleted:
@@ -912,8 +930,16 @@ def call(request, action, data):
             rejected = False
             r = provider_request(u, record, True)
         rejected = creating and r.status_code in (400, 401, 402, 403, 404, 422, 429)
+        if rejected and record["provider"] == "twilio":
+            # Do not disclose the raw error body, which can contain phone numbers.
+            if r.json().get("code") == 21219:
+                details["reason"] = "Twilio requires verification of the destination number."
         r.raise_for_status()
         payload = r.json()
+        if not creating and record["provider"] == "twilio":
+            if payload.get("sid") != record["remote"]:
+                fail(502, "Provider returned a different call. No changes saved.")
+            details = voice_metrics(payload)
         ref = payload.get("sid") if record["provider"] == "twilio" else payload.get("id")
         if not isinstance(ref, str) or not re.fullmatch("[a-zA-Z0-9_-]{1,128}", ref):
             raise ValueError()
@@ -957,7 +983,10 @@ def call(request, action, data):
         if rejected and record["provider"] == "twilio":
             refund(db, u)
         saved = db.execute(
-            "UPDATE mc_calls SET status=CASE WHEN status='acknowledged' THEN status ELSE %s END,"
+            "UPDATE mc_calls SET status=CASE WHEN status='acknowledged' OR "
+            "(provider='twilio' AND status IN "
+            "('completed','failed','busy','no-answer','canceled')) "
+            "THEN status ELSE %s END,"
             "remote=%s WHERE id=%s AND uid=%s RETURNING status",
             (status, ref, ident, u["id"]),
         ).fetchone()
@@ -965,6 +994,7 @@ def call(request, action, data):
         if creating:
             alerts.notice(db, u["id"], "Call request status — " + status + ".")
     return {
+        **details,
         "status": status,
         "provider": record["provider"],
         "fallback_from": record.get("fallback_from"),

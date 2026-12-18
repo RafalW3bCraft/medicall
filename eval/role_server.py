@@ -43,8 +43,22 @@ def main():
             if request.method == "POST":
                 assert b"TimeLimit=10" in request.content
                 result = {"sid": "CA" + uuid4().hex, "status": "queued"}
+            elif request.url.path.endswith("/OutgoingCallerIds.json"):
+                result = {
+                    "outgoing_caller_ids": [
+                        {"phone_number": "+14155550100"},
+                        {"phone_number": "+14155550199"},
+                    ]
+                }
+            elif request.url.path.endswith("/IncomingPhoneNumbers.json"):
+                result = {"incoming_phone_numbers": []}
+            elif "/Calls/" not in request.url.path:
+                result = {"type": "Trial", "status": "active"}
             else:
                 result = {
+                    "duration": "9",
+                    "price": "-0.05000",
+                    "price_unit": "USD",
                     "sid": request.url.path.split("/")[-1].split(".")[0],
                     "status": "completed",
                 }
