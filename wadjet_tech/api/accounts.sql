@@ -62,3 +62,4 @@ ALTER TABLE mc_calls ADD COLUMN IF NOT EXISTS destination_last4 text;
 CREATE INDEX IF NOT EXISTS mc_direct_recent ON mc_calls(created DESC) WHERE recipient_call;
 CREATE INDEX IF NOT EXISTS mc_destination_recent ON mc_calls(destination_tag,created DESC)
  WHERE destination_tag IS NOT NULL;
+ALTER TABLE mc_calls ADD COLUMN IF NOT EXISTS trial_rejection boolean NOT NULL DEFAULT false;

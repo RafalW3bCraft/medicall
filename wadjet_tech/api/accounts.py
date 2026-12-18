@@ -299,12 +299,16 @@ def state(db, u):
     ).fetchone()["n"]
     calls = db.execute(
         "SELECT id,provider,status,seconds,created,purpose,fallback_from,recipient_call,"
-        "destination_last4 "
+        "destination_last4,destination_tag,trial_rejection "
         "FROM mc_calls WHERE uid=%s "
         "ORDER BY created DESC LIMIT 15",
         (u["id"],),
     ).fetchall()
+    confirmed = set()
     for c in calls:
+        tag = c.pop("destination_tag")
+        if tag and c["provider"] == "twilio" and c["status"] == "acknowledged":
+            confirmed.add(tag)
         c["created"] = c["created"].isoformat()
     return {
         **summary(u),
@@ -320,6 +324,7 @@ def state(db, u):
         "visit": visit_stamp(u),
         "zone": u["zone"],
         "calls": calls,
+        "confirmed_destinations": len(confirmed),
         "platform": platform_ready(),
         "routing": routing.plan(u, platform_ready()),
         "speech_limit": speech_limit(u),
@@ -912,6 +917,7 @@ def call(request, action, data):
             return {k: record[k] for k in ("status", "provider", "fallback_from")}
     # Commit the reservation before dialing. Never retry an ambiguous submission.
     rejected = False
+    trial_rejection = False
     details = {}
     try:
         depleted = backup and record["provider"] == "twilio" and routing.empty_platform_balance()
@@ -932,6 +938,7 @@ def call(request, action, data):
         if rejected and record["provider"] == "twilio":
             # Do not disclose the raw error body, which can contain phone numbers.
             if r.json().get("code") == 21219:
+                trial_rejection = True
                 details["reason"] = (
                     "Twilio trial requires destination verification. "
                     "The account owner can upgrade Twilio. No platform credit used."
@@ -992,8 +999,9 @@ def call(request, action, data):
             "(provider='twilio' AND status IN "
             "('completed','failed','busy','no-answer','canceled')) "
             "THEN status ELSE %s END,"
-            "remote=%s WHERE id=%s AND uid=%s RETURNING status",
-            (status, ref, ident, u["id"]),
+            "remote=%s,trial_rejection=trial_rejection OR %s "
+            "WHERE id=%s AND uid=%s RETURNING status",
+            (status, ref, trial_rejection, ident, u["id"]),
         ).fetchone()
         status = saved["status"]
         if creating:

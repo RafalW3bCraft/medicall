@@ -90,6 +90,7 @@ with sync_playwright() as p:
     fresh.verify("Recipient ••••0123")
     fresh.click("Check status")
     fresh.verify("Twilio · completed")
+    fresh.verify("Distinct numbers that pressed 1 · 0")
     fresh.click("Close")
     fresh.click("Dashboard")
     fresh.verify("2 platform calls left")

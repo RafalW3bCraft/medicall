@@ -180,7 +180,7 @@
     $("mode").textContent = user
       ? user.plan === "premium"
         ? "Premium"
-        : user.credits + " calls left"
+        : user.credits + (user.credits === 1 ? " call left" : " calls left")
       : "Calls & reminders";
   }
   let dueTimer, microphone, voiceAccount;
@@ -230,7 +230,7 @@
       "Plan  " + user.plan,
       "Platform allowance  " +
         user.credits +
-        " attempts left, " +
+        (user.credits === 1 ? " attempt left, " : " attempts left, ") +
         user.seconds +
         " seconds each",
       "Reminder  " + (user.visit ? label() + " · " + user.zone : "None"),
@@ -717,7 +717,7 @@
           user.plan +
           " · " +
           user.credits +
-          " calls remaining · " +
+          (user.credits === 1 ? " call remaining · " : " calls remaining · ") +
           user.seconds +
           " seconds each",
         "notice",
@@ -1063,7 +1063,7 @@
               a.plan +
               " · " +
               a.credits +
-              " calls / " +
+              (a.credits === 1 ? " call / " : " calls / ") +
               a.seconds +
               "s",
           ),
@@ -1075,6 +1075,13 @@
   async function activity(checkedId = null, metrics = {}) {
     await load();
     const list = node("div");
+    if (user.calls.some((item) => item.recipient_call))
+      list.append(
+        info(
+          "Distinct numbers that pressed 1 · " + user.confirmed_destinations +
+          " · Direct messages in your last 15 calls",
+        ),
+      );
     for (const item of user.calls) {
       const line = node("div", "", "history");
       line.append(
@@ -1094,6 +1101,10 @@
             new Date(item.created).toLocaleString(),
         ),
       );
+      if (item.trial_rejection)
+        line.append(node("small", "Twilio trial requires destination verification."));
+      if (item.status === "no-answer")
+        line.append(node("small", "No one answered. The message did not play."));
       const settled = ["completed", "acknowledged"].includes(item.status);
       const twilio = item.provider === "twilio";
       if (item.id === checkedId && twilio) {
@@ -1651,7 +1662,7 @@
         reply(
           "You have " +
             user.credits +
-            " platform calls left, up to " +
+            (user.credits === 1 ? " platform call left, up to " : " platform calls left, up to ") +
             user.seconds +
             " seconds each. CALL-E is billed separately.",
         ),

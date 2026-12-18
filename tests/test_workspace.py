@@ -765,6 +765,14 @@ def test_direct_distinct_signed_responses_only(users, monkeypatch):
         "0104",
     }
     assert calls[0]["status"] == "completed"
+    assert send(c, "me")["confirmed_destinations"] == 2
+    assert send(users[0], "me")["confirmed_destinations"] == 0
+    with accounts.connection() as db:
+        db.execute(
+            "UPDATE mc_calls SET destination_tag=(SELECT destination_tag FROM mc_calls "
+            "WHERE destination_last4='0103') WHERE destination_last4='0104'"
+        )
+    assert send(c, "me")["confirmed_destinations"] == 1
 
 
 def test_listener_confirmation_survives_refresh(users, monkeypatch):
@@ -886,3 +894,4 @@ def test_twilio_trial_rejection_reason_and_refund(users, monkeypatch, direct):
     outcome = send(member, "call", **payload)
     assert outcome["status"] == "rejected" and "verification" in outcome["reason"]
     assert PHONE not in str(outcome) and send(member, "me")["credits"] == 3
+    assert send(member, "me")["calls"][0]["trial_rejection"]
