@@ -675,43 +675,96 @@ def test_ai_chat_read_only(users, monkeypatch):
     assert not send(c, "me")["calls"]
 
 
-def test_scripted_recipient_requires_one_time_grant(users, monkeypatch):
-    owner, c = users
-    prepare(owner, c)
+@pytest.mark.parametrize("role", [0, 1])
+def test_direct_script_no_saved_phone_or_recipient_account(users, monkeypatch, role):
+    c = users[role]
     dest = "+14155550102"
-    send(owner, "phone", phone=dest)
-    adjust(owner, owner)
-    send(c, "destination", 403, destination=dest)
-    send(owner, "permission", 403, username="member")
-    send(owner, "permission", username="member", consent=True)
-    assert send(owner, "me")["allowed_caller"] == "member"
+    assert not send(c, "me")["phone"]
+    send(browser(), "destination", 401, destination=dest)
     send(c, "destination", destination=dest)
     body = order(c) | dict(message="Bring the folder", destination=dest, recipient_consent=True)
-    send(c, "call", 400, **(body | dict(provider="calle")))
-    send(c, "call", 400, **(body | dict(recipient_consent=False)))
-    send(c, "call", 403, **(body | dict(destination="+14155550122")))
-    send(owner, "permission", username="")
-    send(c, "call", 403, **body)
-    send(owner, "permission", username="member", consent=True)
-    with accounts.connection() as db:
-        db.execute("UPDATE mc_users SET allowed_until=now()-interval '1 hour'")
-    send(c, "call", 403, **body)
-    send(owner, "permission", username="member", consent=True)
+    send(browser(), "call", 401, **body)
+    for bad in (
+        dict(provider="calle"),
+        dict(recipient_consent=False),
+        dict(consent=False),
+        dict(destination="123"),
+        dict(destination=os.environ["TWILIO_PHONE_NUMBER"]),
+        dict(backup="calle"),
+        dict(message=None),
+    ):
+        send(c, "call", 400, **(body | bad))
     attempts = []
 
     def submit(url, data, **kw):
         assert data["To"] == dest and "Bring the folder" in data["Twiml"]
+        assert data["From"] == os.environ["TWILIO_PHONE_NUMBER"]
+        assert data["TimeLimit"] == 10 and "Press one" in data["Twiml"]
+        assert "<Gather" in data["Twiml"] and "Record" not in data
         attempts.append(url)
         return result(url, sid="CA001", status="queued")
 
     monkeypatch.setattr(httpx, "post", submit)
     send(c, "call", **body)
     send(c, "call", **body)
-    assert send(owner, "me")["allowed_caller"] is None
-    assert send(c, "me")["calls"][0]["recipient_call"]
-    cooldown()
+    me = send(c, "me")
+    assert not me["phone"] and dest not in str(me) and "destination_tag" not in str(me)
+    assert me["calls"][0]["recipient_call"] and me["calls"][0]["destination_last4"] == "0102"
+    send(c, "call", 429, **(body | order(c)))
+    assert len(attempts) == 1 and me["credits"] == 2
+
+
+def test_direct_enforces_suspension_recipient_block_and_limits(users, monkeypatch):
+    owner, c = users
+    send(owner, "phone", phone=PHONE)
+    adjust(owner, owner)
+    send(owner, "block-direct", revision=send(owner, "me")["revision"], block=True)
+    body = dict(message="Test", destination=PHONE, recipient_consent=True)
     send(c, "call", 403, **(body | order(c)))
-    assert len(attempts) == 1 and send(c, "me")["credits"] == 2
+    send(owner, "block-direct", revision=send(owner, "me")["revision"], block=False)
+    adjust(owner, c, approved=False, disabled=True)
+    send(c, "destination", 403, destination=PHONE)
+    send(c, "call", 403, **(body | order(c)))
+    adjust(owner, c, approved=False, disabled=False)
+    monkeypatch.setattr(
+        httpx, "post", lambda url, **kw: result(url, sid="CA" + uuid4().hex, status="queued")
+    )
+    for _ in range(3):
+        send(c, "call", **(body | order(c)))
+        cooldown()
+    send(owner, "call", 429, **(body | order(owner)))
+    send(c, "call", 403, **(body | order(c) | dict(destination="+14155550103")))
+    assert send(owner, "me")["credits"] == 3
+
+
+def test_direct_distinct_signed_responses_only(users, monkeypatch):
+    from twilio.request_validator import RequestValidator
+
+    _, c = users
+    path = "/twilio/acknowledge"
+    signer = RequestValidator(os.environ["TWILIO_AUTH_TOKEN"])
+    for i, dest in enumerate(("+14155550103", "+14155550104", "+14155550105")):
+        sid = "CA" + str(i)
+        monkeypatch.setattr(
+            httpx, "post", lambda url, sid=sid, **kw: result(url, sid=sid, status="completed")
+        )
+        body = order(c) | dict(message="Test", destination=dest, recipient_consent=True)
+        send(c, "call", **body)
+        data = {"CallSid": sid, "Digits": "1"}
+        assert c.post(path, data=data, headers={"X-Twilio-Signature": "wrong"}).status_code == 403
+        if i < 2:
+            signature = signer.compute_signature(ORIGIN + path, data)
+            assert (
+                c.post(path, data=data, headers={"X-Twilio-Signature": signature}).status_code
+                == 200
+            )
+        cooldown()
+    calls = send(c, "me")["calls"]
+    assert {x["destination_last4"] for x in calls if x["status"] == "acknowledged"} == {
+        "0103",
+        "0104",
+    }
+    assert calls[0]["status"] == "completed"
 
 
 def test_listener_confirmation_survives_refresh(users, monkeypatch):
@@ -751,7 +804,7 @@ def test_remove_phone_invalidates_approval_and_review(users):
     send(c, "remove-phone", 409, revision=old["revision"], confirm=True)
     send(c, "remove-phone", revision=send(c, "me")["revision"], confirm=True)
     me = send(c, "me")
-    assert not me["phone"] and not me["approved"] and not me["allowed_caller"]
+    assert not me["phone"] and not me["approved"] and not me["block_direct"]
     send(c, "call", 403, **old)
     send(c, "phone", phone=PHONE)
     assert not send(c, "me")["approved"]
@@ -815,9 +868,14 @@ def test_twilio_receipt_without_redial_or_raw_payload(users, monkeypatch):
     assert not accounts.voice_metrics(dict(duration="bad", price=PHONE, price_unit="USD"))
 
 
-def test_twilio_trial_rejection_reason_and_refund(users, monkeypatch):
+@pytest.mark.parametrize("direct", [False, True])
+def test_twilio_trial_rejection_reason_and_refund(users, monkeypatch, direct):
     owner, member = users
-    prepare(owner, member)
+    if not direct:
+        prepare(owner, member)
+    payload = order(member)
+    if direct:
+        payload.update(message="Test", destination=PHONE, recipient_consent=True)
     monkeypatch.setattr(
         httpx,
         "post",
@@ -825,6 +883,6 @@ def test_twilio_trial_rejection_reason_and_refund(users, monkeypatch):
             400, json={"code": 21219, "message": PHONE}, request=httpx.Request("POST", url)
         ),
     )
-    outcome = send(member, "call", **order(member))
+    outcome = send(member, "call", **payload)
     assert outcome["status"] == "rejected" and "verification" in outcome["reason"]
     assert PHONE not in str(outcome) and send(member, "me")["credits"] == 3

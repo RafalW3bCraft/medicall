@@ -1,6 +1,7 @@
 """Authenticated reminder workspace. Secrets and dialing stay on the server."""
 
 import hashlib
+import hmac
 import json
 import os
 import re
@@ -217,7 +218,8 @@ def interpret(request, data, *, chat=False):
             "with at most three concise sentences. Help draft a short personal phone message "
             "or explain the product. Users can type 'call me and say ...' for their own "
             "approved phone, 'set reminder' for one time, 'my calls', 'settings', or 'balance'. "
-            "Calls need separate approval. Other recipients must grant one call in Settings. "
+            "Signed-in users can enter an international number in Voice message "
+            "with recipient consent. Twilio restrictions apply. "
             "No background calls or booking. "
             "You have no tools or account data. Never claim an action occurred, a balance, "
             "or a booking. Never request secrets, personal or medical details. Do not give "
@@ -296,21 +298,17 @@ def state(db, u):
         "SELECT count(*) AS n FROM mc_sessions WHERE uid=%s AND expires>now()", (u["id"],)
     ).fetchone()["n"]
     calls = db.execute(
-        "SELECT id,provider,status,seconds,created,purpose,fallback_from,recipient_call "
+        "SELECT id,provider,status,seconds,created,purpose,fallback_from,recipient_call,"
+        "destination_last4 "
         "FROM mc_calls WHERE uid=%s "
         "ORDER BY created DESC LIMIT 15",
         (u["id"],),
     ).fetchall()
     for c in calls:
         c["created"] = c["created"].isoformat()
-    permission = db.execute(
-        "SELECT username FROM mc_users WHERE id=%s AND now()<%s",
-        (u["allowed_caller"], u["allowed_until"]),
-    ).fetchone()
     return {
         **summary(u),
-        "allowed_caller": permission["username"] if permission else None,
-        "allowed_until": u["allowed_until"].isoformat() if permission else None,
+        "block_direct": u["block_direct"],
         "notices": notices,
         "sessions": sessions,
         "email": u["email"],
@@ -415,11 +413,6 @@ def admin(db, u, action, data):
         )
     else:
         fail(404, "Unknown action.")
-    db.execute(
-        "UPDATE mc_users SET allowed_caller=NULL,allowed_until=NULL WHERE id=%s "
-        "AND (locked OR disabled OR NOT approved)",
-        (uid,),
-    )
     alerts.notice(db, uid, "An administrator updated your account access.")
     db.execute(
         "INSERT INTO mc_audit(actor,target,action,credits,seconds,plan,approved,"
@@ -429,6 +422,42 @@ def admin(db, u, action, data):
         (u["id"], action, uid),
     )
     return {"ok": True}
+
+
+def check_destination(u, destination):
+    if u["disabled"]:
+        fail(403, "Calling suspended.")
+    if not isinstance(destination, str) or not PHONE.fullmatch(destination):
+        fail(400, "Include + and the country code.")
+    if destination == os.getenv("TWILIO_PHONE_NUMBER"):
+        fail(400, "The service number cannot call itself.")
+
+
+def reserve_destination(db, destination):
+    # Serialize the short quota check and insert, never the provider request.
+    tag = hmac.new(
+        credential("WADJET_VAULT_KEY").encode(),
+        ("direct:" + destination).encode(),
+        "sha256",
+    ).hexdigest()
+    db.execute("SELECT pg_advisory_xact_lock(779384203)")
+    if db.execute(
+        "SELECT 1 FROM mc_users WHERE phone=%s AND approved AND block_direct",
+        (destination,),
+    ).fetchone():
+        fail(403, "This destination is unavailable.")
+    if db.execute(
+        "SELECT 1 FROM mc_calls WHERE destination_tag=%s "
+        "AND created>now()-interval '1 hour' OFFSET 2 LIMIT 1",
+        (tag,),
+    ).fetchone():
+        fail(429, "This destination has reached the hourly call limit.")
+    if db.execute(
+        "SELECT 1 FROM mc_calls WHERE recipient_call "
+        "AND created>now()-interval '24 hours' OFFSET 99 LIMIT 1"
+    ).fetchone():
+        fail(429, "The platform has reached its daily direct call limit.")
+    return tag
 
 
 def update(db, u, action, data):
@@ -443,44 +472,16 @@ def update(db, u, action, data):
     if action == "destination":
         throttle()
         dest = data.get("destination")
-        if not isinstance(dest, str) or not PHONE.fullmatch(dest):
-            fail(400, "Include + and the country code.")
-        if (
-            not u["approved"]
-            or u["disabled"]
-            or not db.execute(
-                "SELECT 1 FROM mc_users WHERE phone=%s AND allowed_caller=%s AND "
-                "allowed_until>now() "
-                "AND approved AND NOT disabled AND NOT locked",
-                (dest, uid),
-            ).fetchone()
-        ):
-            fail(
-                403,
-                "Both phones must be verified. Ask the recipient to allow one call from your "
-                "username in Settings.",
-            )
+        check_destination(u, dest)
         return {"rates": routing.prices(dest)}
-    if action == "permission":
-        throttle()
-        name = data.get("username")
-        if not isinstance(name, str):
-            fail(400, "Enter a username.")
-        caller = None
-        if name:
-            if not u["approved"] or u["disabled"] or data.get("consent") is not True:
-                fail(403, "Verify your phone and confirm permission first.")
-            caller = db.execute(
-                "SELECT id FROM mc_users WHERE username=%s AND id<>%s AND approved "
-                "AND NOT disabled AND NOT locked",
-                (name.lower(), uid),
-            ).fetchone()
-            if not caller:
-                fail(409, "No eligible caller. Check the username and both phone approvals.")
+    if action == "block-direct":
+        if not u["approved"] or not u["phone"] or data.get("revision") != u["revision"]:
+            fail(409, "Review the current verified phone in Settings.")
+        if type(data.get("block")) is not bool:
+            fail(400, "Choose whether to block direct messages.")
         db.execute(
-            "UPDATE mc_users SET allowed_caller=%s,allowed_until=CASE WHEN %s "
-            "THEN now()+interval '24 hours' END,revision=revision+1 WHERE id=%s",
-            (caller["id"] if caller else None, bool(caller), uid),
+            "UPDATE mc_users SET block_direct=%s,revision=revision+1 WHERE id=%s",
+            (data["block"], uid),
         )
         return {"ok": True}
     if action == "route":
@@ -531,8 +532,8 @@ def update(db, u, action, data):
         if data.get("revision") != u["revision"] or data.get("confirm") is not True:
             fail(409, "Review your current phone settings before removal.")
         db.execute(
-            "UPDATE mc_users SET phone=NULL,approved=false,allowed_caller=NULL,"
-            "allowed_until=NULL,revision=revision+1 WHERE id=%s",
+            "UPDATE mc_users SET phone=NULL,approved=false,block_direct=false,"
+            "revision=revision+1 WHERE id=%s",
             (uid,),
         )
     elif action == "phone":
@@ -544,7 +545,7 @@ def update(db, u, action, data):
         if phone != u["phone"]:
             db.execute(
                 "UPDATE mc_users SET "
-                "phone=%s,approved=false,allowed_caller=NULL,allowed_until=NULL,"
+                "phone=%s,approved=false,block_direct=false,"
                 "revision=revision+1 WHERE id=%s",
                 (phone, uid),
             )
@@ -584,7 +585,7 @@ def update(db, u, action, data):
         "visit": "Your reminder was saved.",
         "clear-visit": "Your reminder was removed.",
         "phone": "Your phone settings were reviewed.",
-        "remove-phone": "Your phone and incoming permission were removed.",
+        "remove-phone": "Your saved phone and its settings were removed.",
         "password": "Your password was changed.",
         "premium": "Your Premium request was received.",
         "key": "Your calling key was updated.",
@@ -664,18 +665,19 @@ def provider_request(u, record, creating):
                 "Hello, this is Mira from Wadjet Tech. This is an automated test call. Thank you."
             )
         elif record.get("message"):
-            xml.say("Mira, automated message. " + record["message"])
-            if record["seconds"] >= 20 and len(record["message"]) <= (record["seconds"] - 12) * 9:
-                origin = os.getenv("TWILIO_PUBLIC_ORIGIN", "").rstrip("/")
-                if origin.startswith("https://"):
-                    gather = xml.gather(
-                        input="dtmf",
-                        num_digits=1,
-                        timeout=4,
-                        method="POST",
-                        action=origin + "/twilio/acknowledge",
-                    )
-                    gather.say("Press one to confirm you heard this.")
+            origin = os.getenv("TWILIO_PUBLIC_ORIGIN", "").rstrip("/")
+            if record["seconds"] >= 10 and origin.startswith("https://"):
+                # Listen during playback, even on the ten-second free plan.
+                gather = xml.gather(
+                    input="dtmf",
+                    num_digits=1,
+                    timeout=4,
+                    method="POST",
+                    action=origin + "/twilio/acknowledge",
+                )
+                gather.say("Automated message. " + record["message"] + " Press one.")
+            else:
+                xml.say("Automated message. " + record["message"])
         else:
             xml.say(f"Mira here. Your reminder is for {date}.")
         xml.hangup()
@@ -831,29 +833,23 @@ def call(request, action, data):
             provider = "twilio" if trial else data.get("provider")
             if provider not in ("twilio", "calle") or data.get("consent") is not True:
                 fail(400, "Confirm the call and billing source.")
-            if not trial and (u["disabled"] or not u["approved"] or not u["phone"]):
+            tag = None
+            if (
+                not trial
+                and destination is None
+                and (u["disabled"] or not u["approved"] or not u["phone"])
+            ):
                 fail(403, "This account needs an approved phone number to call.")
             if destination is not None:
+                check_destination(u, destination)
                 if (
-                    not isinstance(destination, str)
-                    or not PHONE.fullmatch(destination)
-                    or not message
+                    not message
                     or provider != "twilio"
                     or backup is not None
                     or data.get("recipient_consent") is not True
                 ):
                     fail(400, "Review the recipient and message for a scripted Twilio call.")
-                # The single-use grant and call reservation commit together. Do not
-                # restore permission on ambiguous failure or automatic retry.
-                allowed = db.execute(
-                    "UPDATE mc_users SET "
-                    "allowed_caller=NULL,allowed_until=NULL,revision=revision+1 "
-                    "WHERE phone=%s AND allowed_caller=%s AND allowed_until>now() "
-                    "AND approved AND NOT disabled AND NOT locked RETURNING id",
-                    (destination, u["id"]),
-                ).fetchone()
-                if not allowed:
-                    fail(403, "No active permission for this call.")
+                tag = reserve_destination(db, destination)
                 u["phone"] = destination
             if not trial and not message and (not u["visit"] or u["visit"] <= datetime.now(UTC)):
                 fail(409, "Set a future reminder first.")
@@ -888,8 +884,9 @@ def call(request, action, data):
             else:
                 own_key(u)
             record = db.execute(
-                "INSERT INTO mc_calls(id,uid,provider,purpose,seconds,recipient_call) "
-                "VALUES(%s,%s,%s,%s,%s,%s) RETURNING *",
+                "INSERT INTO mc_calls(id,uid,provider,purpose,seconds,recipient_call,"
+                "destination_tag,destination_last4) "
+                "VALUES(%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *",
                 (
                     ident,
                     u["id"],
@@ -901,6 +898,8 @@ def call(request, action, data):
                     if provider == "twilio"
                     else None,
                     destination is not None,
+                    tag,
+                    destination[-4:] if destination else None,
                 ),
             ).fetchone()
             if record is None:
@@ -933,7 +932,10 @@ def call(request, action, data):
         if rejected and record["provider"] == "twilio":
             # Do not disclose the raw error body, which can contain phone numbers.
             if r.json().get("code") == 21219:
-                details["reason"] = "Twilio requires verification of the destination number."
+                details["reason"] = (
+                    "Twilio trial requires destination verification. "
+                    "The account owner can upgrade Twilio. No platform credit used."
+                )
         r.raise_for_status()
         payload = r.json()
         if not creating and record["provider"] == "twilio":
@@ -944,6 +946,9 @@ def call(request, action, data):
         if not isinstance(ref, str) or not re.fullmatch("[a-zA-Z0-9_-]{1,128}", ref):
             raise ValueError()
         status = payload.get("status")
+        if record["provider"] == "twilio" and status == "acknowledged":
+            # Reserve this state for the signed keypad callback.
+            status = "accepted"
         if record["provider"] == "calle" and status == "completed":
             outcome = payload.get("call_outcome")
             if outcome in ("no_answer", "busy", "declined"):

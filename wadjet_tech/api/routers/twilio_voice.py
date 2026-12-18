@@ -84,7 +84,7 @@ def acknowledge_message(sid: str):
     with connection() as db:
         db.execute(
             "UPDATE mc_calls SET status='acknowledged' WHERE remote=%s "
-            "AND provider='twilio' AND purpose='message' AND seconds>=20",
+            "AND provider='twilio' AND purpose='message' AND seconds>=10",
             (sid,),
         )
 

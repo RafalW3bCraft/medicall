@@ -20,7 +20,7 @@ policy engine and staff handoff queue used by the original outbound CALL-E flow.
 
 ### Personal reminders
 
-Open [Mira](https://wadjet.tech/) to create an account. After phone approval, try “Call me and say bring the blue folder”. Review the number and message, then choose Twilio or your own Hey CALL-E account. A reminder is optional. Other verified members can allow one scripted Twilio call in Settings. Calls are on demand. Check [setup, billing controls and testing](docs/personal-reminders.md). Live telephone delivery still requires provider acceptance tests. Keep medical information out.
+Open [Mira](https://wadjet.tech/) to create an account. After phone approval, try “Call me and say bring the blue folder”. Review the number and message, then choose Twilio or your own Hey CALL-E account. A reminder is optional. For a direct Twilio message, any active member with credit can enter a consenting recipient’s number under Voice message. Neither person needs a saved Wadjet number. Twilio trials can only dial destinations verified by Twilio. Calls are on demand. Check [setup, billing controls and testing](docs/personal-reminders.md). Live telephone delivery still requires provider acceptance tests. Keep medical information out.
 
 ### Rehearse the hackathon workflow
 

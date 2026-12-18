@@ -164,8 +164,8 @@
       ? user.approved
         ? "Phone verified"
         : user.phone
-          ? "Verification pending"
-          : "Connect your phone"
+          ? "Saved phone pending"
+          : "Voice messages"
       : "";
     $("deskCredits").textContent = user
       ? user.credits + (user.credits === 1 ? " credit · " : " credits · ") + user.seconds + "s per call"
@@ -241,6 +241,7 @@
           new Date(c.created).toLocaleString() +
           " · " +
           c.purpose +
+          (c.destination_last4 ? " · ••••" + c.destination_last4 : "") +
           " · " +
           (c.fallback_from ? c.fallback_from + " → " : "") +
           c.provider +
@@ -736,7 +737,7 @@
             : user.phone
               ? "Pending approval for ••••" + user.phone.slice(-4) +
                 ". Ask the owner to verify this number for " + user.username + "."
-              : "Use your own number. An admin must verify ownership before dialing.",
+              : "Optional for direct calls. Verify your saved number for “Call me” and reminders.",
         ),
       ),
     ];
@@ -747,7 +748,7 @@
           open(
             "Remove phone number?",
             info(
-              "This removes your saved number, verification and incoming permission. It cannot cancel a call already sent.",
+              "This removes your saved number, verification and any block on direct messages. It cannot cancel a call already sent.",
             ),
             btn(
               "Confirm removal",
@@ -764,59 +765,23 @@
         ),
       );
     }
-    const sender = field("Caller’s Wadjet username", "text", "", {
-      maxLength: 40,
-      required: true,
-    });
-    const permission = field(
-      "I agree to receive one automated message from this user.",
-      "checkbox",
-      false,
-      { required: true },
-    );
     const access = [
       info(
-        "To call someone else, ask them to verify their number and allow your username here. Then type “Call +14155550123 and say bring the folder” in chat. Only scripted Twilio calls are supported.",
+        "Use Voice message with a country code and the recipient’s permission. Neither person needs a saved Wadjet phone. Twilio trial accounts can reach only numbers verified with Twilio.",
       ),
     ];
-    if (user.allowed_caller)
+    if (user.approved && user.phone) {
+      const { revision, block_direct } = user;
       access.push(
-        info(
-          "Allowed once from " +
-            user.allowed_caller +
-            " until " +
-            new Date(user.allowed_until).toLocaleString() +
-            ".",
-        ),
-        btn("Revoke permission", async () => {
-          await api("permission", { username: "" });
+        info("This setting applies to direct messages to your saved phone."),
+        btn(block_direct ? "Unblock direct messages" : "Block direct messages", async () => {
+          await api("block-direct", { revision, block: !block_direct });
           await settings();
-          error("Permission revoked.");
+          error(block_direct ? "Direct messages unblocked." : "Direct messages blocked.");
         }),
       );
-    else if (user.approved && !user.disabled)
-      access.push(
-        form(
-          "Allow one call for 24 hours",
-          async () => {
-            await api("permission", {
-              username: sender.i.value.trim(),
-              consent: permission.i.checked,
-            });
-            await settings();
-            error("One call allowed for 24 hours.");
-          },
-          sender.l,
-          permission.l,
-        ),
-      );
-    else access.push(info("Verify your number before accepting calls."));
-    items.push(
-      section(
-        "Calls from other members" + (user.allowed_caller ? " · Allowed" : ""),
-        ...access,
-      ),
-    );
+    }
+    items.push(section("Direct voice messages", ...access));
     const keyItems = [
       info(
         user.key_hint
@@ -962,7 +927,7 @@
             (matches.map((u) => u.username + " (••••" + u.phone.slice(-4) + ")").join(", ") || "none")),
         ...(check.lookup ? [info("Unlinked Twilio caller IDs · " +
           (check.unlinked.map((end) => "••••" + end).join(", ") || "none"))] : []),
-        info("Provider matches do not grant member approval or permission to call."),
+        info("Twilio verification and Wadjet saved phone approval are separate. Get permission before calling."),
       );
     });
     const list = node("div");
@@ -1078,7 +1043,7 @@
     open(
       "Admin dashboard",
       info(
-        "Approve only independently verified phone numbers. Set remaining calls and the time cap. Personal CALL-E usage is billed separately.",
+        "Verify ownership only for saved personal phones. Direct calls do not require a saved phone. Set remaining calls and the time cap. Personal CALL-E usage is billed separately.",
       ),
       provider,
       results,
@@ -1121,7 +1086,7 @@
         ),
         node(
           "small",
-          (item.recipient_call ? "Approved recipient" : item.purpose) +
+          (item.destination_last4 ? "Recipient ••••" + item.destination_last4 : item.purpose) +
             " · " +
             (item.fallback_from
               ? "Switched from " + providerName(item.fallback_from) + " · "
@@ -1171,7 +1136,7 @@
       "Call activity",
       info(
         user.calls.length
-          ? "Latest calls. A completed call does not prove someone heard the reminder."
+          ? "Twilio messages show “acknowledged” when the listener presses 1. “Completed” alone only confirms a connection."
           : "No calls yet.",
       ),
       list,
@@ -1211,30 +1176,30 @@
         info("Contact the account administrator."),
       );
     const saved = user.visit && Date.parse(user.visit) > Date.now();
-    if (destination === user.phone) destination = null;
     const canUseVisit = saved && !draft && !custom;
     if (!user.approved && canUseVisit)
       return open(
         "Phone verification",
         info(
           user.phone
-            ? "An admin needs to verify your number before calls can start."
-            : "Add your number in Settings. An admin will need to verify ownership.",
+            ? "Verify your saved phone for reminders or enter a number in Voice message."
+            : "Save and verify your phone for reminders or enter a number in Voice message.",
         ),
         btn("Open settings", settings),
       );
-    if (!draft && !canUseVisit) {
+    if ((!draft || (custom && !destination && !user.approved)) && !canUseVisit) {
       const to = node("input");
       to.id = "callTo";
       to.type = "tel";
       to.autocomplete = "off";
-      to.placeholder = "My verified number";
+      to.placeholder = user.approved ? "My verified number" : "+ and country code";
       to.value = destination || "";
       to.maxLength = 24;
-      const phoneLabel = node("label", "Recipient · leave blank to call me");
+      const phoneLabel = node("label", user.approved ? "Recipient · leave blank to call me" : "Recipient number");
       phoneLabel.htmlFor = to.id;
       const field = node("textarea");
       field.id = "callText";
+      field.value = draft;
       field.maxLength = 240;
       field.rows = 2;
       field.placeholder = "For example, bring the blue folder.";
@@ -1245,6 +1210,10 @@
         () => {
           if (!field.value.trim()) return error("Enter a short message first.");
           const number = to.value.replace(/[ ().-]/g, "");
+          if (!number && !user.approved) {
+            to.focus();
+            return error("Enter the recipient number with its country code.");
+          }
           if (number && !/^\+[1-9][0-9]{7,14}$/.test(number)) {
             to.focus();
             return error(
@@ -1265,12 +1234,12 @@
         labelEl,
         field,
         info(
-          "Other recipients must verify their phone and allow one call in Settings. Leave out private details.",
+          "Enter a number with its country code. Get permission first. No Wadjet account is needed for the recipient. Leave out private details.",
         ),
         edit,
         btn("Cancel", cancelPlan),
       );
-      field.focus();
+      (draft ? to : field).focus();
       return;
     }
     if (draft.length > 240 || /\b[A-Za-z0-9_.-]{20,}\b/.test(draft))
@@ -1293,14 +1262,14 @@
       msg.oninput();
       msg.focus();
     }
-    if (!review.approved || !review.phone) {
+    if (!destination && (!review.approved || !review.phone)) {
       showPlan(
         ...items,
         info(
           review.phone
-            ? "Your phone is awaiting administrator approval. No call placed. " +
+            ? "Your saved phone is awaiting administrator approval. For a direct call, enter the recipient number. " +
               "Ask the owner to check " + user.username + " · ••••" + user.phone.slice(-4) + "."
-            : "Add your own number in Settings. An administrator must verify it before you can call.",
+            : "Add your own number in Settings for “Call me” or enter a recipient number to call directly.",
         ),
         btn("Open settings", settings, "primary"),
         edit,
@@ -1313,7 +1282,7 @@
       try {
         rates = (await api("destination", { destination })).rates;
       } catch (e) {
-        if (e.status !== 403) throw e;
+        if (![400, 403].includes(e.status)) throw e;
         showPlan(...items, info(e.message), edit, btn("Cancel", cancelPlan));
         return;
       }
@@ -1365,7 +1334,7 @@
     items.push(
       info(
         (destination
-          ? "One-time recipient permission"
+          ? "Direct message"
           : mode === "auto"
             ? "Automatic"
             : "Preferred") +
@@ -1390,11 +1359,10 @@
     if (
       draft &&
       routes.includes("twilio") &&
-      review.seconds >= 20 &&
-      draft.length <= (review.seconds - 12) * 9
+      review.seconds >= 10
     )
       items.push(
-        info("Twilio will ask the listener to press 1 to confirm receipt."),
+        info("Twilio asks the listener to press 1 to confirm receipt. Twilio trial accounts can call only destinations verified by Twilio."),
       );
     items.push(
       info("The selected service receives the destination number and message."),
@@ -1542,7 +1510,7 @@
       choices();
     } else {
       reply(
-        "Hi, I’m Mira. I can call your verified phone with a message, save a reminder or help you draft what to say.\n\nSign in to get started, or ask me how calls work.",
+        "Hi, I’m Mira. I can send a voice message to a number you enter with permission, save a reminder or help you draft what to say.\n\nSign in to get started, or ask me how calls work.",
       );
       $("choices").replaceChildren(
         btn("Create account", () => auth(true)),
@@ -1554,16 +1522,16 @@
     open(
       "How it works",
       info(
-        "To call another member, have them allow your username under Settings → Calls from other members. Enter their full international number in Voice message. Permission covers one call in 24 hours.",
+        "Sign in, select Voice message and enter the international number and message. Confirm the recipient’s permission and use one platform call. Twilio trial restrictions apply.",
       ),
       info(
-        "Add your phone in Settings and have an administrator verify it. Type “call me and say bring my keys” to review an immediate call. A reminder is optional. Saving a time never dials automatically.",
+        "For “Call me” and personal reminders, save and verify your own phone in Settings. Type “call me and say bring my keys” to review an immediate call. A reminder is optional. Saving a time never dials automatically.",
       ),
       info(
         "The free plan includes three platform attempts of up to ten seconds each, subject to availability. Use your own CALL-E key for separate provider billing. Premium requires manual approval.",
       ),
       info(
-        "Commands run locally. Optional AI chat shares questions with NVIDIA. AI answers cannot execute actions. Audio may be processed by your browser provider. We store account settings, the reminder time and call status. Keep private medical details out.",
+        "Commands run locally. Optional AI chat shares questions with NVIDIA. AI answers cannot execute actions. Audio may be processed by your browser provider. We store account settings, the reminder time, call status and the last four digits of direct numbers. Keep private medical details out.",
       ),
       btn(
         user ? "Settings" : "Create account",
@@ -1672,7 +1640,7 @@
       )
     )
       return reply(
-        "Hi! What can I help with? I can call your verified phone with a message, save a reminder or show recent calls.",
+        "Hi! What can I help with? I can send a voice message to a number you enter with permission, save a reminder or show recent calls.",
       );
     if (
       user &&
@@ -1711,7 +1679,7 @@
       return gated(activity)();
     if (/^(help|what can you do|how (does this|do you) work)[?.!]*$/.test(a))
       return reply(
-        "Try “Call me and say take the blue folder”, “remind me tomorrow at 2 pm”, “show my time” or “balance”. I only dial after review. Other verified members can allow one scripted call from you in Settings.",
+        "Try “Call me and say take the blue folder”, “remind me tomorrow at 2 pm”, “show my time” or “balance”. I only dial after review. Use Voice message to call a consenting recipient by number.",
       );
     if (
       /^(when|show|what time|what is|what['’]s|do i have)\b.*\b(time|appointment|reminder|visit)\b/.test(
@@ -1743,7 +1711,7 @@
       return gated(() => call("", true))();
     if (/^(please )?(call|dial|ring|phone|book)\b/.test(a))
       return reply(
-        "Try “Call me and say bring the keys” or “Call +14155550123 and say bring the keys”. Include a country code and no spaces in the number. Other recipients must allow you in Settings. Scheduled calling isn’t available.",
+        "Try “Call me and say bring the keys” or “Call +14155550123 and say bring the keys”. Include a country code and no spaces in the number. Get the recipient’s permission before calling. Scheduled calling isn’t available.",
       );
     const suggestion = suggestedTime(a);
     if (suggestion) return gated(() => visit(suggestion))();
@@ -1755,7 +1723,7 @@
       return gated(visit)();
     if (/\+?[0-9][0-9 ().-]{6,}[0-9]/.test(text))
       return reply(
-        "Phone numbers stay out of AI chat. Try “Call +14155550123 and say bring the folder” with a verified recipient.",
+        "Phone numbers stay out of AI chat. Try “Call +14155550123 and say bring the folder” with a consenting recipient.",
       );
     return ask(text);
   }

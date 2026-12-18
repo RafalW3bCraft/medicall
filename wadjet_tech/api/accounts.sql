@@ -51,7 +51,14 @@ ALTER TABLE mc_calls ADD COLUMN IF NOT EXISTS purpose text NOT NULL DEFAULT 'rem
 ALTER TABLE mc_calls ADD COLUMN IF NOT EXISTS fallback_from text;
 ALTER TABLE mc_users ADD COLUMN IF NOT EXISTS route_mode text NOT NULL DEFAULT 'auto';
 
--- A recipient can allow one scripted call from an existing member for up to a day.
+-- Legacy grants are inert. Keep these columns for rollback.
 ALTER TABLE mc_users ADD COLUMN IF NOT EXISTS allowed_caller bigint REFERENCES mc_users(id);
 ALTER TABLE mc_users ADD COLUMN IF NOT EXISTS allowed_until timestamptz;
 ALTER TABLE mc_calls ADD COLUMN IF NOT EXISTS recipient_call boolean NOT NULL DEFAULT false;
+
+ALTER TABLE mc_users ADD COLUMN IF NOT EXISTS block_direct boolean NOT NULL DEFAULT false;
+ALTER TABLE mc_calls ADD COLUMN IF NOT EXISTS destination_tag text;
+ALTER TABLE mc_calls ADD COLUMN IF NOT EXISTS destination_last4 text;
+CREATE INDEX IF NOT EXISTS mc_direct_recent ON mc_calls(created DESC) WHERE recipient_call;
+CREATE INDEX IF NOT EXISTS mc_destination_recent ON mc_calls(destination_tag,created DESC)
+ WHERE destination_tag IS NOT NULL;
