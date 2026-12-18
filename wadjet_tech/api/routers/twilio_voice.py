@@ -74,7 +74,29 @@ async def signed_call_sid(request: Request) -> str:
     ids = form.getlist("CallSid")
     if len(ids) != 1 or not isinstance(ids[0], str) or not ids[0] or ids[0].strip() != ids[0]:
         raise HTTPException(400, "Expected one CallSid")
+    request.state.confirmed = form.getlist("Digits") == ["1"]
     return ids[0]
+
+
+def acknowledge_message(sid: str):
+    from wadjet_tech.api.accounts import connection
+
+    with connection() as db:
+        db.execute(
+            "UPDATE mc_calls SET status='acknowledged' WHERE remote=%s "
+            "AND provider='twilio' AND purpose='message' AND seconds>=20",
+            (sid,),
+        )
+
+
+@router.post("/acknowledge")
+async def acknowledge(request: Request):
+    sid = await signed_call_sid(request)
+    if request.state.confirmed and os.getenv("WADJET_ACCOUNTS") == "1":
+        await asyncio.to_thread(acknowledge_message, sid)
+    response = VoiceResponse()
+    response.hangup()
+    return Response(str(response), media_type="application/xml")
 
 
 @router.post("/voice")

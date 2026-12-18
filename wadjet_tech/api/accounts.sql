@@ -45,3 +45,13 @@ CREATE TABLE IF NOT EXISTS wadjet_email_requests(
 
 -- An explicit quota decision supersedes refunds already in flight.
 ALTER TABLE mc_users ADD COLUMN IF NOT EXISTS allowance_version bigint NOT NULL DEFAULT 0;
+
+-- Store routing outcomes only. Call text and AI chat history stay out of this table.
+ALTER TABLE mc_calls ADD COLUMN IF NOT EXISTS purpose text NOT NULL DEFAULT 'reminder';
+ALTER TABLE mc_calls ADD COLUMN IF NOT EXISTS fallback_from text;
+ALTER TABLE mc_users ADD COLUMN IF NOT EXISTS route_mode text NOT NULL DEFAULT 'auto';
+
+-- A recipient can allow one scripted call from an existing member for up to a day.
+ALTER TABLE mc_users ADD COLUMN IF NOT EXISTS allowed_caller bigint REFERENCES mc_users(id);
+ALTER TABLE mc_users ADD COLUMN IF NOT EXISTS allowed_until timestamptz;
+ALTER TABLE mc_calls ADD COLUMN IF NOT EXISTS recipient_call boolean NOT NULL DEFAULT false;

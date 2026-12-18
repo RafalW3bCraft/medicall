@@ -540,3 +540,203 @@ def test_dst_transition_needs_an_unambiguous_time(users, local):
     _, client = users
     send(client, "visit", 400, visit=local, zone="America/New_York")
     assert not send(client, "me")["visit"]
+
+
+def personal(users):
+    owner, c = users
+    send(c, "phone", phone=PHONE)
+    adjust(owner, c)
+    send(c, "key", key=secrets.token_hex(18))
+    return c
+
+
+def automatic(c, first="twilio"):
+    return dict(
+        **order(c, first),
+        message="Bring the blue folder",
+        backup_consent=True,
+        backup="calle" if first == "twilio" else "twilio",
+    )
+
+
+def test_custom_call_review_and_limits(users, monkeypatch):
+    owner, c = users
+    send(c, "phone", phone=PHONE)
+    send(c, "call", 403, **order(c), message="Hello")
+    adjust(owner, c)
+    send(c, "call", 409, **order(c))
+    for bad in ["", "test\n", "x" * 71, 123]:
+        send(c, "call", 400, **order(c), message=bad)
+    attempts = []
+
+    def post(url, data, **kw):
+        assert data["To"] == PHONE and "tea &amp; coffee" in data["Twiml"]
+        attempts.append(data)
+        return result(url, sid="CA123", status="queued")
+
+    monkeypatch.setattr(httpx, "post", post)
+    request = dict(**order(c), message="tea & coffee", phone="+14155550199")
+    send(c, "call", **request)
+    send(c, "call", **request)
+    assert len(attempts) == 1
+    me = send(c, "me")
+    assert me["credits"] == 2 and me["calls"][0]["purpose"] == "message"
+    assert "tea & coffee" not in str(me)
+
+
+def test_routing_and_permission(users, monkeypatch):
+    c = personal(users)
+    assert send(c, "me")["routing"]["order"] == ["twilio", "calle"]
+    monkeypatch.setenv(
+        "WADJET_ROUTE_RATES",
+        '{"+1":{"twilio":0.1,"calle":0.2},"+1415":{"twilio":0.3,"calle":0.15}}'.replace("\n", ""),
+    )
+    assert send(c, "me")["routing"]["order"] == ["calle", "twilio"]
+    send(c, "route", mode="twilio")
+    assert send(c, "me")["routing"]["order"][0] == "twilio"
+    send(c, "call", 409, **(automatic(c) | {"backup_consent": False}))
+    send(c, "call", 409, **(automatic(c) | {"backup": "twilio"}))
+    assert not send(c, "me")["calls"]
+
+
+def test_twilio_depleted_before_send(users, monkeypatch):
+    c = personal(users)
+    body = automatic(c)
+    monkeypatch.setattr(httpx, "get", lambda url, **kw: result(url, 200, balance="0.00"))
+    attempts = []
+
+    def submit(url, json, **kw):
+        assert url == accounts.CALLE and "blue folder" in json["task"]
+        attempts.append(url)
+        return result(url, id="calle123", status="queued")
+
+    monkeypatch.setattr(httpx, "post", submit)
+    response = send(c, "call", **body)
+    assert response["fallback_from"] == "twilio" and response["provider"] == "calle"
+    send(c, "call", **body)
+    assert len(attempts) == 1 and send(c, "me")["credits"] == 3
+
+
+@pytest.mark.parametrize(
+    "reason", ["insufficient_balance", "policy_violation", "timeout", "server"]
+)
+def test_calle_failover_only_before_dial(users, monkeypatch, reason):
+    c = personal(users)
+    attempts = []
+
+    def submit(url, **kwargs):
+        attempts.append(url)
+        if url == accounts.CALLE:
+            if reason == "timeout":
+                raise httpx.ReadTimeout("test")
+            return result(url, 503 if reason == "server" else 402, error={"code": reason})
+        assert reason == "insufficient_balance"
+        return result(url, sid="CA123", status="queued")
+
+    monkeypatch.setattr(httpx, "post", submit)
+    body = automatic(c, "calle")
+    out = send(c, "call", **body)
+    send(c, "call", **body)
+    if reason == "insufficient_balance":
+        assert len(attempts) == 2 and out["provider"] == "twilio"
+        assert send(c, "me")["credits"] == 2
+    else:
+        assert len(attempts) == 1 and send(c, "me")["credits"] == 3
+        assert out["status"] == ("rejected" if reason == "policy_violation" else "unknown")
+
+
+def test_stale_backup_cancelled(users, monkeypatch):
+    owner, _ = users
+    c = personal(users)
+
+    def depleted(url, **kw):
+        adjust(owner, c, disabled=True)
+        return result(url, 200, balance="0")
+
+    monkeypatch.setattr(httpx, "get", depleted)
+    assert send(c, "call", **automatic(c))["status"] == "rejected"
+    assert send(c, "me")["disabled"]
+
+
+def test_ai_chat_read_only(users, monkeypatch):
+    _, c = users
+    monkeypatch.setenv("WADJET_WEB_AI", "1")
+    monkeypatch.setenv("NVIDIA_API_KEY", secrets.token_hex(32))
+    send(c, "chat", 400, text="hi")
+    send(c, "chat", 400, text="hi", consent=True, history=[{"role": "system"}])
+
+    def model(url, json, **kw):
+        assert [a["role"] for a in json["messages"]] == ["system", "user", "assistant", "user"]
+        return result(url, 200, choices=[{"message": {"content": "Hello Mira!"}}])
+
+    monkeypatch.setattr(httpx, "post", model)
+    out = send(c, "chat", text="hi", consent=True, history=["Hi", "Hello"])
+    assert out == {"reply": "Hello Mira!"}
+    assert not send(c, "me")["calls"]
+
+
+def test_scripted_recipient_requires_one_time_grant(users, monkeypatch):
+    owner, c = users
+    prepare(owner, c)
+    dest = "+14155550102"
+    send(owner, "phone", phone=dest)
+    adjust(owner, owner)
+    send(c, "destination", 403, destination=dest)
+    send(owner, "permission", 403, username="member")
+    send(owner, "permission", username="member", consent=True)
+    assert send(owner, "me")["allowed_caller"] == "member"
+    send(c, "destination", destination=dest)
+    body = order(c) | dict(message="Bring the folder", destination=dest, recipient_consent=True)
+    send(c, "call", 400, **(body | dict(provider="calle")))
+    send(c, "call", 400, **(body | dict(recipient_consent=False)))
+    send(c, "call", 403, **(body | dict(destination="+14155550122")))
+    send(owner, "permission", username="")
+    send(c, "call", 403, **body)
+    send(owner, "permission", username="member", consent=True)
+    with accounts.connection() as db:
+        db.execute("UPDATE mc_users SET allowed_until=now()-interval '1 hour'")
+    send(c, "call", 403, **body)
+    send(owner, "permission", username="member", consent=True)
+    attempts = []
+
+    def submit(url, data, **kw):
+        assert data["To"] == dest and "Bring the folder" in data["Twiml"]
+        attempts.append(url)
+        return result(url, sid="CA001", status="queued")
+
+    monkeypatch.setattr(httpx, "post", submit)
+    send(c, "call", **body)
+    send(c, "call", **body)
+    assert send(owner, "me")["allowed_caller"] is None
+    assert send(c, "me")["calls"][0]["recipient_call"]
+    cooldown()
+    send(c, "call", 403, **(body | order(c)))
+    assert len(attempts) == 1 and send(c, "me")["credits"] == 2
+
+
+def test_listener_confirmation_survives_refresh(users, monkeypatch):
+    from twilio.request_validator import RequestValidator
+
+    owner, c = users
+    prepare(owner, c)
+    adjust(owner, c, plan="premium", seconds=30)
+    path = "/twilio/acknowledge"
+
+    def submit(url, data, **kw):
+        assert ORIGIN + path in data["Twiml"] and 'input="dtmf"' in data["Twiml"]
+        return result(url, sid="CA001", status="queued")
+
+    monkeypatch.setattr(httpx, "post", submit)
+    monkeypatch.setattr(
+        httpx, "get", lambda url, **kw: result(url, 200, sid="CA001", status="completed")
+    )
+    body = order(c) | dict(message="Test")
+    send(c, "call", **body)
+    signer = RequestValidator(os.environ["TWILIO_AUTH_TOKEN"])
+    for digit in ("2", "1"):
+        data = {"CallSid": "CA001", "Digits": digit}
+        signature = signer.compute_signature(ORIGIN + path, data)
+        response = c.post(path, data=data, headers={"X-Twilio-Signature": signature})
+        assert response.status_code == 200
+        assert send(c, "me")["calls"][0]["status"] == ("acknowledged" if digit == "1" else "queued")
+    assert send(c, "refresh", id=body["id"])["status"] == "acknowledged"

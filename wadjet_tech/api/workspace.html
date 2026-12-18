@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#f6f8ff" />
-    <title>Wadjet Tech · Appointment reminders with Mira</title>
+    <title>Wadjet Tech · Calls and reminders with Mira</title>
     <meta
       name="description"
       content="Create a personal reminder, manage call preferences and review activity with Mira."
@@ -12,7 +12,7 @@
     <link rel="canonical" href="https://wadjet.tech/" />
     <meta
       property="og:title"
-      content="Wadjet Tech · Appointment reminders with Mira"
+      content="Wadjet Tech · Calls and reminders with Mira"
     />
     <meta
       property="og:description"
@@ -120,8 +120,8 @@
           <svg class="spark s1"><use href="#i-spark" /></svg
           ><svg class="spark s2"><use href="#i-spark" /></svg>
         </div>
-        <h1 id="name">Meet Mira</h1>
-        <p id="agentStatus" role="status">Your reminder assistant</p>
+        <h1 id="name">Mira</h1>
+        <p id="agentStatus" role="status">Your calling assistant</p>
         <div class="actions">
           <button class="primary" id="voice">
             <svg><use href="#i-wave" /></svg><span>Speak to Mira</span>
@@ -130,11 +130,17 @@
             <svg><use href="#i-phone" /></svg>Call me now
           </button>
         </div>
+        <div id="desk" hidden>
+          <button id="deskInfo"></button>
+          <button id="deskActivity">Call history</button>
+          <button id="deskCredits"></button>
+        </div>
       </section>
       <section class="chat" aria-labelledby="chat-title">
         <div class="chatbar">
           <svg><use href="#i-bubble" /></svg>
           <h2 id="chat-title">Chat with Mira</h2>
+          <button id="aiMode" hidden>AI off</button>
           <button id="history" hidden>Activity</button>
           <button
             class="icon"
@@ -152,7 +158,7 @@
           <form id="composer">
             <input
               id="message"
-              placeholder="Message Mira…"
+              placeholder="Ask Mira or describe a call…"
               aria-label="Message Mira"
               maxlength="240"
               autocomplete="off"
@@ -173,8 +179,8 @@
       </section>
     </main>
     <footer>
-      <svg><use href="#i-shield" /></svg>Personal reminders only. Keep medical
-      details out of chat. <button id="help">How it works</button>
+      <svg><use href="#i-shield" /></svg>Personal reminders and calls · Keep
+      private details out of chat. <button id="help">How it works</button>
       <a
         href="https://github.com/RafalW3bCraft/wadjet-tech"
         rel="noopener noreferrer"

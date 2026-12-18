@@ -14,7 +14,7 @@ Use the Twilio branch, Python 3.13 and `uv sync --frozen`. Serve `wadjet_tech.ap
 | WADJET_VAULT_KEY | Generate once using `cryptography.fernet.Fernet.generate_key()`. Preserve this key separately from the database. |
 | WADJET_ADMIN_SETUP | Generate with `secrets.token_urlsafe(36)`. Claim once through Settings → Owner setup, then remove from hosting. |
 | WADJET_OUTBOUND | Set to 1 for platform calls with TWILIO_ACCOUNT_SID, TWILIO_PHONE_NUMBER and TWILIO_AUTH_TOKEN configured. Setting 0 leaves personal CALL-E billing independent. |
-| NVIDIA_API_KEY and WADJET_WEB_AI | The optional AI matcher requires a real key and flag 1. Only send a message after opting in. The telephone classifier has its own switch through the key. |
+| NVIDIA_API_KEY and WADJET_WEB_AI | Optional AI drafting and intent matching require a real key and flag 1. Only send a message after opting in. The telephone classifier has its own switch through the key. |
 
 On Render use the Docker command below for the public listener. The default Docker command instead starts both listeners for a local voice rehearsal with credentials.
 
@@ -22,12 +22,32 @@ On Render use the Docker command below for the public listener. The default Dock
 python -m uvicorn wadjet_tech.api.public:app --host 0.0.0.0 --port 8000 --workers 1 --no-access-log --no-proxy-headers
 ```
 
+## Chat and calling
+
+Type “hi” for local help, “balance” for remaining platform attempts or “my calls” for status. Free-form questions can use NVIDIA after opt-in. Up to two previous AI exchanges accompany each question. AI replies have no access to dial or edit data. Clear chat or turn AI off to discard this context. Keep secrets and sensitive information out of prompts.
+
+For a call to another member, both phones must be verified. The recipient opens Settings → Calls from other members, types the caller’s username and grants one call within 24 hours. They can revoke it there. The caller enters the full international number and a message under Voice message or types “Call +14155550123 and say bring the folder”. Only the fixed Twilio script is available for this flow. Reservation consumes permission even if the provider later rejects the call. Changing the recipient’s number clears permission.
+
+Twilio uses the configured service number. A script reads the approved message and ends. When the time allowance is at least 20 seconds and the message is short enough, it also asks the listener to press 1. The signed POST callback at `/twilio/acknowledge` records this separately from completion. Speech duration is estimated. The live provider may cut off playback. The inbound ConversationRelay demo remains separate.
+
+### Provider selection
+
+Settings → Calling preferences controls the suggested route. Automatic compares operator estimates in `WADJET_ROUTE_RATES`, a JSON map keyed by international prefix. Example values below are fictional USD per minute. Configure both prices for each prefix using current all-in estimates. The longest matching prefix wins. Without a valid pair, Automatic offers available platform credits first. This is a comparison, never a quote or spend ceiling.
+
+```json
+{"+1":{"twilio":0.18,"calle":0.21}}
+```
+
+On calls to your own phone, an optional unchecked box permits a second billing source. Switching is limited to a confirmed zero or negative Twilio balance before dialing or an explicit CALL-E insufficient balance rejection. A failed balance lookup does not trigger fallback. A timeout or unclear submission is never retried automatically. Review Activity and reconcile unknown outcomes with the originating provider before another attempt. CALL-E is prompted to read the message, request confirmation and end. Use scripted Twilio when exact phrasing matters. AssemblyAI handles optional transcription only.
+
+Deploy the application with permission to add columns on first account request. To roll back, redeploy the prior revision and retain additive columns. Reconcile unresolved reservations separately before further tests. Disable platform calling with WADJET_OUTBOUND=0 if required. This leaves personal CALL-E accounts available.
+
 ## Use and operate
 
 1. Create a username and strong unique password. Store it in a password manager. There is no password recovery yet. Sessions last 12 hours. No first registrant receives admin rights automatically.
 2. Use Settings to save a personal phone number in international format. The owner must check control of the number independently before checking its box in Admin. Changing a number clears approval. Trial accounts may also require verification at Twilio.
 3. Try “remind me tomorrow at 2 pm”. Review the local time and save. Use Call me now to review the destination, choose the billing source and consent. Speech recognition depends on browser support and may send audio to the browser vendor.
-4. Platform calls speak the saved time and hang up. The default is three attempts total with a requested 10-second provider cap. This cap does not promise a billing unit. Calls reserve one credit before submission. A definite rejection normally restores it. Check ambiguous attempts against provider logs before manual adjustment. Do not redial automatically.
+4. Platform reminder calls speak the saved time and hang up. For a standalone voice message, select Voice message or type “Call me and say bring the blue folder”. The default is three attempts total with a requested 10-second provider cap. This cap does not promise a billing unit. Calls reserve one credit before submission. A definite rejection normally restores it. Check ambiguous attempts against provider logs before manual adjustment. Do not redial automatically.
 5. For a conversational reminder, save your personal [CALL-E key](https://docs.heycall-e.com/api-reference/calls) and explicitly choose it at confirmation. CALL-E receives the number, reminder time and task, and may retain audio. Provider billing and duration policies apply. No shared CALL-E fallback is used. Check Activity to refresh execution and acknowledgement status. A completed call alone cannot prove delivery. Remove a key from Settings and revoke it at the provider if compromised.
 6. Premium requests are manual. The owner can adjust remaining attempts and seconds, suspend calling, approve Premium, record payment with a receipt reference, or remove a stored key. Only its last four characters are displayed. Card data must stay out of the app. Administrative changes are logged in mc_audit. The dashboard lists up to 500 users with pending requests first.
 

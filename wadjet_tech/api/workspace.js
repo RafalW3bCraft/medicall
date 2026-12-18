@@ -7,8 +7,10 @@
     msg = $("message");
   const deviceZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const zone = deviceZone === "Asia/Calcutta" ? "Asia/Kolkata" : deviceZone;
-  const sessionEvents = typeof BroadcastChannel === "function"
-    ? new BroadcastChannel("wadjet-session") : null;
+  const sessionEvents =
+    typeof BroadcastChannel === "function"
+      ? new BroadcastChannel("wadjet-session")
+      : null;
   let sessionEpoch = 0;
   function resetSession(broadcast = true) {
     sessionEpoch++;
@@ -17,10 +19,11 @@
     home();
     if (broadcast) sessionEvents?.postMessage("changed");
   }
-  if (sessionEvents) sessionEvents.onmessage = () => {
-    resetSession(false);
-    error("Your account changed in another tab. Reload to continue.");
-  };
+  if (sessionEvents)
+    sessionEvents.onmessage = () => {
+      resetSession(false);
+      error("Your account changed in another tab. Reload to continue.");
+    };
   let user = null,
     rec = null,
     speak = false,
@@ -45,6 +48,7 @@
     if (active) return;
     active = true;
     box.inert = true;
+    $("send").disabled = true;
     document.body.classList.add("working");
     error("");
     try {
@@ -54,6 +58,7 @@
     } finally {
       active = false;
       box.inert = false;
+      msg.oninput();
       document.body.classList.remove("working");
     }
   }
@@ -66,7 +71,9 @@
         credentials: "same-origin",
         headers: {
           "Content-Type": "application/json",
-          ...(user?.session_tag ? { "X-Wadjet-Session": user.session_tag } : {}),
+          ...(user?.session_tag
+            ? { "X-Wadjet-Session": user.session_tag }
+            : {}),
         },
         body: JSON.stringify(data),
         signal: AbortSignal.timeout(
@@ -149,6 +156,20 @@
     sync();
   }
   function sync() {
+    $("aiMode").hidden = !user?.ai;
+    $("aiMode").textContent = chatConsent ? "AI on" : "AI off";
+    $("aiMode").setAttribute("aria-pressed", String(chatConsent));
+    $("desk").hidden = !user;
+    $("deskInfo").textContent = user
+      ? user.approved
+        ? "Phone verified"
+        : user.phone
+          ? "Verification pending"
+          : "Connect your phone"
+      : "";
+    $("deskCredits").textContent = user
+      ? user.credits + " credits · " + user.seconds + "s per call"
+      : "";
     if (!user) voiceAccount = null;
     arm();
     $("dash").hidden = !user;
@@ -160,7 +181,7 @@
       ? user.plan === "premium"
         ? "Premium"
         : user.credits + " calls left"
-      : "Personal reminders";
+      : "Calls & reminders";
   }
   let dueTimer, microphone, voiceAccount;
   function stopCapture() {
@@ -205,6 +226,7 @@
       new Date().toLocaleString(),
       "",
       "Account  " + user.username,
+      "Routing  " + user.routing.mode,
       "Plan  " + user.plan,
       "Platform allowance  " +
         user.credits +
@@ -218,6 +240,9 @@
         (c) =>
           new Date(c.created).toLocaleString() +
           " · " +
+          c.purpose +
+          " · " +
+          (c.fallback_from ? c.fallback_from + " → " : "") +
           c.provider +
           " · " +
           c.status,
@@ -544,6 +569,21 @@
       maxLength: 128,
       autocomplete: register ? "new-password" : "current-password",
     });
+    const hint = node(
+      "small",
+      "3–40 letters A–Z, numbers, dots, underscores or dashes. No spaces or @.",
+    );
+    hint.id = "usernameHint";
+    n.i.setAttribute("aria-describedby", hint.id);
+    n.i.oninput = () => {
+      const bad = n.i.value && !/^[a-zA-Z0-9_.-]{3,40}$/.test(n.i.value);
+      n.i.setCustomValidity(bad ? "Use a username, without spaces or @." : "");
+      hint.classList.toggle("danger", !!bad);
+    };
+    const reveal = field("Show password", "checkbox", false);
+    reveal.i.onchange = () => {
+      p.i.type = reveal.i.checked ? "text" : "password";
+    };
     const title = register ? "Create account" : "Sign in";
     open(
       title,
@@ -566,7 +606,10 @@
           home();
         },
         n.l,
+        hint,
         p.l,
+        node("small", "12–128 characters. Keep your password private."),
+        reveal.l,
       ),
       btn(register ? "Already registered? Sign in" : "Create an account", () =>
         auth(!register),
@@ -694,6 +737,59 @@
         ),
       ),
     ];
+    const sender = field("Caller’s Wadjet username", "text", "", {
+      maxLength: 40,
+      required: true,
+    });
+    const permission = field(
+      "I agree to receive one automated message from this user.",
+      "checkbox",
+      false,
+      { required: true },
+    );
+    const access = [
+      info(
+        "To call someone else, ask them to verify their number and allow your username here. Then type “Call +14155550123 and say bring the folder” in chat. Only scripted Twilio calls are supported.",
+      ),
+    ];
+    if (user.allowed_caller)
+      access.push(
+        info(
+          "Allowed once from " +
+            user.allowed_caller +
+            " until " +
+            new Date(user.allowed_until).toLocaleString() +
+            ".",
+        ),
+        btn("Revoke permission", async () => {
+          await api("permission", { username: "" });
+          await settings();
+          error("Permission revoked.");
+        }),
+      );
+    else if (user.approved && !user.disabled)
+      access.push(
+        form(
+          "Allow one call for 24 hours",
+          async () => {
+            await api("permission", {
+              username: sender.i.value.trim(),
+              consent: permission.i.checked,
+            });
+            await settings();
+            error("One call allowed for 24 hours.");
+          },
+          sender.l,
+          permission.l,
+        ),
+      );
+    else access.push(info("Verify your number before accepting calls."));
+    items.push(
+      section(
+        "Calls from other members" + (user.allowed_caller ? " · Allowed" : ""),
+        ...access,
+      ),
+    );
     const keyItems = [
       info(
         user.key_hint
@@ -732,6 +828,36 @@
       section(
         "Hey Call-E" + (user.key_hint ? " · " + user.key_hint : " · Connect"),
         ...keyItems,
+      ),
+    );
+    const route = field("Preferred provider", "text");
+    const select = node("select");
+    for (const [value, name] of [
+      ["auto", "Automatic"],
+      ["twilio", "Twilio"],
+      ["calle", "CALL-E"],
+    ]) {
+      const o = node("option", name);
+      o.value = value;
+      select.append(o);
+    }
+    route.i.replaceWith(select);
+    select.value = user.routing.mode;
+    items.push(
+      section(
+        "Calling preferences",
+        info(
+          "Automatic compares configured per-minute rates for your destination. Without both rates it prefers included platform credits. You always choose and confirm the billing source.",
+        ),
+        form(
+          "Save preference",
+          async () => {
+            await api("route", { mode: select.value });
+            await settings();
+            error("Calling preference saved.");
+          },
+          route.l,
+        ),
       ),
     );
     const pay = [
@@ -933,7 +1059,15 @@
             item.status +
             (item.seconds ? " · " + item.seconds + " sec cap" : ""),
         ),
-        node("small", new Date(item.created).toLocaleString()),
+        node(
+          "small",
+          (item.recipient_call ? "Approved recipient" : item.purpose) +
+            " · " +
+            (item.fallback_from
+              ? "Switched from " + providerName(item.fallback_from) + " · "
+              : "") +
+            new Date(item.created).toLocaleString(),
+        ),
       );
       if (
         ![
@@ -971,15 +1105,42 @@
     );
   }
   $("history").onclick = () => guard(activity);
-  async function call() {
+  const providerName = (p) => (p === "twilio" ? "Twilio" : "CALL-E");
+  let chatConsent = false,
+    turns = [],
+    pendingCall = null;
+  function clearPlan() {
+    pendingCall?.remove();
+    pendingCall = null;
+  }
+  function showPlan(...items) {
+    clearPlan();
+    const plan = node("div", "", "plan");
+    plan.tabIndex = -1;
+    plan.append(...items);
+    log.append(plan);
+    pendingCall = plan;
+    plan.focus({ preventScroll: true });
+    plan.scrollIntoView({ block: "nearest" });
+    return plan;
+  }
+  function cancelPlan() {
+    clearPlan();
+    reply("Cancelled. No call was placed.");
+    msg.focus();
+  }
+  async function call(draft = "", custom = false, destination = null) {
+    clearPlan();
     await load();
     if (user.disabled)
       return open(
         "Calling suspended",
         info("Contact the account administrator."),
       );
-    if (!user.visit || Date.parse(user.visit) <= Date.now()) return visit();
-    if (!user.approved)
+    const saved = user.visit && Date.parse(user.visit) > Date.now();
+    if (destination === user.phone) destination = null;
+    const canUseVisit = saved && !draft && !custom;
+    if (!user.approved && canUseVisit)
       return open(
         "Phone verification",
         info(
@@ -989,81 +1150,247 @@
         ),
         btn("Open settings", settings),
       );
-    const items = [
-      info(label() + " · " + user.zone + "\n" + user.phone, "notice"),
-    ];
-    const consent = field(
-      "I own this number and agree to an automated call now.",
-      "checkbox",
-      false,
-    );
-    items.push(consent.l);
-    function option(provider, title, desc) {
-      const id = crypto.randomUUID().replaceAll("-", "");
-      const b = btn(
-        title,
-        async () => {
-          if (!consent.i.checked) return error("Confirm you own this number.");
-          b.disabled = true;
-          let result;
-          try {
-            result = await api("call", {
-              id,
-              provider,
-              visit: user.visit,
-              revision: user.revision,
-              consent: true,
-            });
-          } catch (e) {
-            close();
-            throw e;
+    if (!draft && !canUseVisit) {
+      const to = node("input");
+      to.id = "callTo";
+      to.type = "tel";
+      to.autocomplete = "off";
+      to.placeholder = "My verified number";
+      to.value = destination || "";
+      to.maxLength = 24;
+      const phoneLabel = node("label", "Recipient · leave blank to call me");
+      phoneLabel.htmlFor = to.id;
+      const field = node("textarea");
+      field.id = "callText";
+      field.maxLength = 240;
+      field.rows = 2;
+      field.placeholder = "For example, bring the blue folder.";
+      const labelEl = node("label", "What should I say?");
+      labelEl.htmlFor = field.id;
+      const edit = btn(
+        "Review message",
+        () => {
+          if (!field.value.trim()) return error("Enter a short message first.");
+          const number = to.value.replace(/[ ().-]/g, "");
+          if (number && !/^\+[1-9][0-9]{7,14}$/.test(number)) {
+            to.focus();
+            return error(
+              "Include + and the country code, for example +14155550123.",
+            );
           }
-          close();
-          try {
-            await load();
-          } catch {
-            throw Error("Call submitted. Check Activity before attempting another call.");
-          }
-          reply(
-            result.status === "rejected"
-              ? "The provider rejected this call. Check your settings."
-              : result.status === "unknown"
-                ? "Delivery is uncertain. Check Activity and your provider before retrying."
-                : "Call status: " +
-                  result.status +
-                  ". Open Activity to check progress.",
+          return call(
+            field.value.trim().replace(/\s+/g, " "),
+            true,
+            number || null,
           );
         },
         "primary",
       );
-      items.push(info(desc), b);
-    }
-    if (user.platform && user.credits > 0)
-      option(
-        "twilio",
-        "Use one platform call",
-        user.credits +
-          " remaining. Maximum " +
-          user.seconds +
-          " seconds. A submitted attempt uses one credit. Twilio receives your number and reminder time. Trial restrictions may prevent delivery.",
+      showPlan(
+        phoneLabel,
+        to,
+        labelEl,
+        field,
+        info(
+          "Other recipients must verify their phone and allow one call in Settings. Leave out private details.",
+        ),
+        edit,
+        btn("Cancel", cancelPlan),
       );
-    else
+      field.focus();
+      return;
+    }
+    if (draft.length > 240 || /\b[A-Za-z0-9_.-]{20,}\b/.test(draft))
+      return reply(
+        "Use a short message without passwords, codes or private details.",
+      );
+    const review = user;
+    const summary = draft || label() + " · " + review.zone;
+    const items = [
+      node("h3", draft ? "Your voice message" : "Call about your reminder"),
+      info(summary, "readback"),
+      ...(destination ? [info("Recipient " + destination)] : []),
+    ];
+    const edit = btn("Edit", () =>
+      draft ? editMessage() : (clearPlan(), visit()),
+    );
+    function editMessage() {
+      clearPlan();
+      msg.value = "Call " + (destination || "me") + " and say " + draft;
+      msg.oninput();
+      msg.focus();
+    }
+    if (!review.approved || !review.phone) {
+      showPlan(
+        ...items,
+        info(
+          review.phone
+            ? "Your phone is awaiting administrator approval. No call placed."
+            : "Add your own number in Settings. An administrator must verify it before you can call.",
+        ),
+        btn("Open settings", settings, "primary"),
+        edit,
+        btn("Cancel", cancelPlan),
+      );
+      return;
+    }
+    let { order, rates, mode } = review.routing;
+    if (destination) {
+      try {
+        rates = (await api("destination", { destination })).rates;
+      } catch (e) {
+        if (e.status !== 403) throw e;
+        showPlan(...items, info(e.message), edit, btn("Cancel", cancelPlan));
+        return;
+      }
+      order = order.filter((p) => p === "twilio");
+      mode = "scripted";
+    }
+    const routes = order.filter(
+      (p) => p !== "twilio" || !draft || draft.length <= review.speech_limit,
+    );
+    items.push(
+      info(destination ? "Call now" : "To " + review.phone + " · Now"),
+    );
+    if (routes.length !== order.length)
       items.push(
         info(
-          user.platform
-            ? "No platform calls remaining."
-            : "Platform calls are currently unavailable.",
+          "For Twilio, shorten this message to " +
+            review.speech_limit +
+            " characters.",
         ),
       );
-    if (user.key_hint)
-      option(
-        "calle",
-        "Call using my CALL-E key",
-        "Your CALL-E account will be charged at its own rates. The platform time cap does not apply. Your number and reminder time will be sent to CALL-E, which may retain audio under your account settings.",
+    if (!routes.length) {
+      showPlan(
+        ...items,
+        info(
+          destination
+            ? "No eligible Twilio route. Check credits and message length."
+            : "No eligible route. Check your credits or connect CALL-E.",
+        ),
+        btn("Call settings", settings),
+        edit,
+        btn("Cancel", cancelPlan),
       );
-    else items.push(btn("Connect Hey Call-E", settings));
-    items.push(btn("Cancel", close));
-    open("Call me now", ...items);
+      return;
+    }
+    const consent = field(
+      destination
+        ? "I have the recipient’s permission to send this automated message now."
+        : "I own this number and agree to an automated call now.",
+      "checkbox",
+      false,
+    );
+    const fallback = field(
+      "Allow the other provider if the first is out of funds. I accept either charge.",
+      "checkbox",
+      false,
+    );
+    const id = crypto.randomUUID().replaceAll("-", "");
+    const preferred = routes[0];
+    items.push(
+      info(
+        (destination
+          ? "One-time recipient permission"
+          : mode === "auto"
+            ? "Automatic"
+            : "Preferred") +
+          " · " +
+          providerName(preferred) +
+          (mode === "auto" && !Object.keys(rates).length
+            ? " · Uses available platform credits first"
+            : ""),
+      ),
+    );
+    for (const route of routes) {
+      let billing =
+        route === "twilio"
+          ? "Twilio · 1 platform credit, up to " +
+            review.seconds +
+            " seconds. Playback may be cut short."
+          : "CALL-E · Billed to your personal key. No platform time cap. May retain audio.";
+      if (rates[route])
+        billing += " Estimated USD " + rates[route] + " per minute.";
+      items.push(info(billing));
+    }
+    if (
+      draft &&
+      routes.includes("twilio") &&
+      review.seconds >= 20 &&
+      draft.length <= (review.seconds - 12) * 9
+    )
+      items.push(
+        info("Twilio will ask the listener to press 1 to confirm receipt."),
+      );
+    items.push(
+      info("The selected service receives the destination number and message."),
+      consent.l,
+    );
+    if (routes.length === 2) items.push(fallback.l);
+    const controls = node("div", "", "plan-buttons");
+    const warning = node("p", "", "plan-alert");
+    warning.setAttribute("role", "alert");
+    const plan = showPlan(...items, warning, controls);
+    for (const provider of routes) {
+      const title =
+        provider === "twilio"
+          ? "Use one platform call"
+          : "Call using my CALL-E key";
+      controls.append(
+        btn(
+          title,
+          async () => {
+            if (!consent.i.checked) {
+              warning.textContent = destination
+                ? "Confirm the recipient’s permission."
+                : "Confirm you own this number.";
+              consent.i.focus();
+              return;
+            }
+            if (pendingCall !== plan || user?.id !== review.id) return;
+            const backup = fallback.i.checked
+              ? routes.find((p) => p !== provider)
+              : null;
+            plan.inert = true;
+            let result;
+            try {
+              result = await api("call", {
+                id,
+                provider,
+                consent: true,
+                visit: review.visit,
+                revision: review.revision,
+                message: draft || null,
+                destination,
+                recipient_consent: !!destination,
+                backup,
+                backup_consent: !!backup,
+              });
+            } finally {
+              clearPlan();
+            }
+            const used = providerName(result.provider || provider);
+            reply(
+              (result.fallback_from
+                ? providerName(result.fallback_from) +
+                  " had insufficient funds. "
+                : "") +
+                used +
+                " · " +
+                result.status +
+                ". " +
+                (result.status === "unknown"
+                  ? "Delivery is uncertain. Check Activity before retrying."
+                  : "Open Activity to check the outcome."),
+            );
+            await load();
+          },
+          provider === preferred ? "primary" : "secondary",
+        ),
+      );
+    }
+    controls.append(edit, btn("Cancel", cancelPlan));
+    plan.scrollIntoView({ block: "start" });
   }
   $("call").onclick = () => guard(gated(call));
   function display(text, mine = false) {
@@ -1110,11 +1437,18 @@
   function choices() {
     $("choices").replaceChildren(
       btn(user.visit ? "Change time" : "Set reminder", visit),
+      btn("Voice message", () => call("", true)),
       btn("Call settings", settings),
       btn("My calls", activity),
     );
   }
+  $("deskInfo").onclick = () => guard(settings);
+  $("deskCredits").onclick = () => guard(dashboard);
+  $("deskActivity").onclick = () => guard(activity);
   function home() {
+    chatConsent = false;
+    turns = [];
+    clearPlan();
     stop();
     sync();
     msg.value = "";
@@ -1128,13 +1462,13 @@
           ". " +
           (user.visit
             ? "Here’s your saved reminder. You can change its time or ask me to call you now."
-            : "What time would you like me to remember? Try “remind me tomorrow at 2 pm” or choose a date and time."),
+            : "What can I help you with? Try “Call me and say bring the blue folder” or “Remind me tomorrow at 2 pm”."),
       );
       card();
       choices();
     } else {
       reply(
-        "Hi, I’m Mira. I can save an upcoming appointment time and help you call your own phone with a reminder.\n\nSign in to get started, or ask me how calls work.",
+        "Hi, I’m Mira. I can call your verified phone with a message, save a reminder or help you draft what to say.\n\nSign in to get started, or ask me how calls work.",
       );
       $("choices").replaceChildren(
         btn("Create account", () => auth(true)),
@@ -1146,13 +1480,16 @@
     open(
       "How it works",
       info(
-        "Save a date and time, add your own number and request verification from the administrator. Call me now places an on-demand reminder. No background calls are scheduled.",
+        "To call another member, have them allow your username under Settings → Calls from other members. Enter their full international number in Voice message. Permission covers one call in 24 hours.",
+      ),
+      info(
+        "Add your phone in Settings and have an administrator verify it. Type “call me and say bring my keys” to review an immediate call. A reminder is optional. Saving a time never dials automatically.",
       ),
       info(
         "The free plan includes three platform attempts of up to ten seconds each, subject to availability. Use your own CALL-E key for separate provider billing. Premium requires manual approval.",
       ),
       info(
-        "Mira matches reminder commands in this tab. Audio may be processed by your browser provider. We store account settings, the reminder time and call status. Keep private medical details out.",
+        "Commands run locally. Optional AI chat shares questions with NVIDIA. AI answers cannot execute actions. Audio may be processed by your browser provider. We store account settings, the reminder time and call status. Keep private medical details out.",
       ),
       btn(
         user ? "Settings" : "Create account",
@@ -1162,95 +1499,185 @@
   }
   $("help").onclick = help;
   $("restart").onclick = home;
+  function aiMode() {
+    if (chatConsent) {
+      chatConsent = false;
+      turns = [];
+      sync();
+      reply("AI chat is off. Local commands still work.");
+      return;
+    }
+    open(
+      "Turn on AI chat?",
+      info(
+        "Questions outside local commands go to NVIDIA with up to two previous AI exchanges. Keep private information and credentials out of chat.",
+      ),
+      info(
+        "AI replies are suggestions. Only the call review and save buttons can take action. Clear chat or sign out to end this session.",
+      ),
+      btn(
+        "Enable for this chat",
+        () => {
+          chatConsent = true;
+          sync();
+          close();
+          msg.focus();
+        },
+        "primary",
+      ),
+      btn("Keep local controls", close),
+    );
+  }
+  $("aiMode").onclick = () => guard(aiMode);
+  async function ask(text) {
+    if (!user?.ai)
+      return reply(
+        "Try “call me and say bring my keys”, “set reminder” or “my calls”.",
+      );
+    if (!chatConsent) {
+      return showPlan(
+        node("h3", "Ask Mira with AI"),
+        info(
+          "Send this question and up to two previous AI exchanges to NVIDIA? Keep private details out. This lasts until you turn AI off or clear chat.",
+        ),
+        btn(
+          "Enable AI and ask",
+          async () => {
+            clearPlan();
+            chatConsent = true;
+            sync();
+            await ask(text);
+          },
+          "primary",
+        ),
+        btn("Keep local controls", () => {
+          clearPlan();
+          reply("You can still use calls, reminders and activity.");
+        }),
+      );
+    }
+    const epoch = sessionEpoch;
+    const { reply: answer } = await api("chat", {
+      text,
+      consent: true,
+      history: turns,
+    });
+    if (epoch !== sessionEpoch || !chatConsent) return;
+    turns = [...turns, text, answer.slice(0, 480)].slice(-4);
+    display("Mira AI · " + answer);
+  }
   function process(text) {
     const a = text.toLowerCase();
-    if (/\b[A-Za-z0-9_.-]{20,}\b/.test(text)) {
+    if (/\b[A-Za-z0-9_.-]{20,}\b/.test(text))
       return reply(
         "Please enter API keys in Settings only. Keep passwords and private details out of chat.",
       );
-    }
+    if (/^(stop|clear chat|start over)[.!]?$/i.test(a)) return home();
+    const pending = !!pendingCall;
+    clearPlan();
     display(text, true);
-    if (/\b(stop|clear chat)\b/.test(a)) {
-      stop();
-      home();
-      return;
-    }
-    // A refusal can include a time or phone number. Check it before routing either.
     if (
-      /\b(don['’]?t|do not|never|cancel|no)\b.*\b(calls?|calling|dial|ring)\b/.test(a)
+      (pending && /^(no|cancel|never mind)[.!]?$/i.test(a)) ||
+      /\b(don['’]?t|do not|never|cancel|no|stop)\b.*\b(calls?|calling|dial|ring)\b/.test(
+        a,
+      )
     )
       return reply("No call was placed. I only dial after you confirm.");
-    if (user && /\b(how many|remaining|left|balance)\b/.test(a) &&
-        /\b(calls?|credits?|attempts?|balance)\b/.test(a)) return dashboard();
-    if (user && /\bpremium\b/.test(a)) return settings();
-    if (/\b(how|help|price|cost|free|limit|premium)\b/.test(a)) return help();
+    if (
+      /^(hi|hello|hey|namaste|good (morning|afternoon|evening))( mira)?[!., ?]*$/.test(
+        a,
+      )
+    )
+      return reply(
+        "Hi! What can I help with? I can call your verified phone with a message, save a reminder or show recent calls.",
+      );
+    if (
+      user &&
+      /\b(how many|remaining|left|balance|credits?)\b/.test(a) &&
+      /\b(calls?|credits?|attempts?|balance)\b/.test(a)
+    )
+      return load().then(() =>
+        reply(
+          "You have " +
+            user.credits +
+            " platform calls left, up to " +
+            user.seconds +
+            " seconds each. CALL-E is billed separately.",
+        ),
+      );
     if (/\b(register|create account|sign up)\b/.test(a) && !user)
       return auth(true);
     if (/\b(login|sign in|log in)\b/.test(a) && !user) return auth();
     if (
-      /\b(dashboard|report|notifications|email|security|sessions|image|upload)\b/.test(
+      /^(please )?(open |show |show my |my )?(dashboard|reports?|notifications|email|security|sessions|image|upload)[.!?]?$/.test(
         a,
       )
     )
       return gated(dashboard)();
-    if (/\b(settings|key|billing|phone number|connect)\b/.test(a))
+    if (
+      /^(please )?(open |show |my )?(call settings|settings|key|billing|phone number|connect|premium)[.!?]?$/.test(
+        a,
+      )
+    )
       return gated(settings)();
-    if (/\b(activity|history|my calls)\b/.test(a)) return gated(activity)();
+    if (
+      /^(show |open )?(my )?(activity|history|call history|calls|recent calls)[.!?]?$/.test(
+        a,
+      )
+    )
+      return gated(activity)();
+    if (/^(help|what can you do|how (does this|do you) work)[?.!]*$/.test(a))
+      return reply(
+        "Try “Call me and say take the blue folder”, “remind me tomorrow at 2 pm”, “show my time” or “balance”. I only dial after review. Other verified members can allow one scripted call from you in Settings.",
+      );
+    if (
+      /^(when|show|what time|what is|what['’]s|do i have)\b.*\b(time|appointment|reminder|visit)\b/.test(
+        a,
+      ) &&
+      user
+    )
+      return load().then(() => {
+        if (!user.visit)
+          return reply(
+            "You don’t have a saved reminder yet. Try “remind me tomorrow at 2 pm”.",
+          );
+        reply(label() + " · " + user.zone);
+        card();
+      });
+    const recipient = text.match(
+      /^(?:please )?(?:call|ring|dial|phone) (\+[1-9][0-9]{7,14})(?: now)?(?:(?: and)?(?: say| tell them| read| with (?:the )?message| about|:)[ :,“"]+(.+))?$/i,
+    );
+    if (recipient)
+      return gated(() =>
+        call((recipient[2] || "").replace(/[”"]$/, ""), true, recipient[1]),
+      )();
+    const direct = text.match(
+      /^(?:please )?(?:call|ring|phone) me(?: now)?(?: and)?(?: say| tell me| read| with (?:the )?message|:)[ :,“"]+(.+)/i,
+    );
+    if (direct)
+      return gated(() => call(direct[1].replace(/[”"]$/, ""), true))();
+    if (/^(?:please )?(?:call|ring|phone) me( now)?[!.]?$/.test(a))
+      return gated(() => call("", true))();
+    if (/^(please )?(call|dial|ring|phone|book)\b/.test(a))
+      return reply(
+        "Try “Call me and say bring the keys” or “Call +14155550123 and say bring the keys”. Include a country code and no spaces in the number. Other recipients must allow you in Settings. Scheduled calling isn’t available.",
+      );
     const suggestion = suggestedTime(a);
     if (suggestion) return gated(() => visit(suggestion))();
-    if (/\b(call|dial|ring)\b/.test(a)) return gated(call)();
-    if (/\b(when|show|what time)\b/.test(a) && user?.visit) {
-      reply(label() + " · " + user.zone);
-      return card();
-    }
     if (
-      /\b(remind|reminder|set|tomorrow|appointment|reschedule|change|update|schedule|time|remove|cancel)\b/.test(
+      /^(please )?(remind me|set (a )?reminder|change time|remove reminder|cancel reminder|reschedule|reminder)\b/.test(
         a,
       )
     )
       return gated(visit)();
-    if (user?.ai) {
-      const current = user.id;
-      return open(
-        "Help Mira interpret this message",
-        info("“" + text + "”"),
-        info(
-          "Send just this message to NVIDIA for command matching? Leave out personal details and keys. You’ll still confirm changes and calls.",
-        ),
-        btn(
-          "Send this message",
-          async () => {
-            const { action } = await api("interpret", { consent: true, text });
-            if (!panel.open || user?.id !== current) return;
-            close();
-            switch (action) {
-              case "reminder":
-                return visit();
-              case "show":
-                return user.visit ? card() : visit();
-              case "settings":
-                return settings();
-              case "call":
-                return call();
-              case "activity":
-                return activity();
-              case "help":
-                return help();
-              default:
-                return reply("Try “set reminder” or “call me now”.");
-            }
-          },
-          "primary",
-        ),
-        btn("Use local controls", close),
+    if (/\+?[0-9][0-9 ().-]{6,}[0-9]/.test(text))
+      return reply(
+        "Phone numbers stay out of AI chat. Try “Call +14155550123 and say bring the folder” with a verified recipient.",
       );
-    }
-    reply(
-      "I can help with reminders and calls. Try “set reminder”, “show my time”, “settings” or “call me now”.",
-    );
+    return ask(text);
   }
   msg.oninput = () => {
-    $("send").disabled = !msg.value.trim();
+    $("send").disabled = active || !msg.value.trim();
   };
   $("composer").onsubmit = (e) => {
     e.preventDefault();
@@ -1269,7 +1696,7 @@
     window.speechSynthesis?.cancel();
     speak = false;
     $("voice").querySelector("span").textContent = "Speak to Mira";
-    $("agentStatus").textContent = "Your reminder assistant";
+    $("agentStatus").textContent = "Your calling assistant";
     document.body.classList.remove("talking");
   }
   function voice(once) {
