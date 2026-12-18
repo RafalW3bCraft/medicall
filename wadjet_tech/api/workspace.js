@@ -737,6 +737,30 @@
         ),
       ),
     ];
+    if (user.phone) {
+      const revision = user.revision;
+      items.push(
+        btn("Remove phone number", () =>
+          open(
+            "Remove phone number?",
+            info(
+              "This removes your saved number, verification and incoming permission. It cannot cancel a call already sent.",
+            ),
+            btn(
+              "Confirm removal",
+              async () => {
+                await api("remove-phone", { revision, confirm: true });
+                clearPlan();
+                await settings();
+                error("Phone removed.");
+              },
+              "secondary danger",
+            ),
+            btn("Keep my number", settings),
+          ),
+        ),
+      );
+    }
     const sender = field("Caller’s Wadjet username", "text", "", {
       maxLength: 40,
       required: true,
@@ -1565,6 +1589,15 @@
     if (epoch !== sessionEpoch || !chatConsent) return;
     turns = [...turns, text, answer.slice(0, 480)].slice(-4);
     display("Mira AI · " + answer);
+    if (
+      /\b(draft|write|compose|rewrite|shorten)\b/i.test(text) &&
+      answer.length <= 240
+    ) {
+      const draft = answer.replace(/\s+/g, " ").trim();
+      const use = btn("Review as voice message", () => call(draft, true));
+      log.lastElementChild.querySelector(".bubble").append(node("br"), use);
+      log.scrollTop = log.scrollHeight;
+    }
   }
   function process(text) {
     const a = text.toLowerCase();

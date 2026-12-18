@@ -740,3 +740,18 @@ def test_listener_confirmation_survives_refresh(users, monkeypatch):
         assert response.status_code == 200
         assert send(c, "me")["calls"][0]["status"] == ("acknowledged" if digit == "1" else "queued")
     assert send(c, "refresh", id=body["id"])["status"] == "acknowledged"
+
+
+def test_remove_phone_invalidates_approval_and_review(users):
+    owner, c = users
+    prepare(owner, c)
+    old = order(c)
+    send(c, "remove-phone", 409, revision=old["revision"])
+    send(c, "route", mode="calle")
+    send(c, "remove-phone", 409, revision=old["revision"], confirm=True)
+    send(c, "remove-phone", revision=send(c, "me")["revision"], confirm=True)
+    me = send(c, "me")
+    assert not me["phone"] and not me["approved"] and not me["allowed_caller"]
+    send(c, "call", 403, **old)
+    send(c, "phone", phone=PHONE)
+    assert not send(c, "me")["approved"]

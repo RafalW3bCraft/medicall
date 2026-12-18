@@ -223,6 +223,13 @@ def interpret(request, data, *, chat=False):
             "or a booking. Never request secrets, personal or medical details. Do not give "
             "medical advice. Use plain text, no links."
         )
+        if re.search(r"\b(draft|write|compose|rewrite|shorten)\b", text, re.I):
+            instructions += (
+                " The user wants a draft. Respond with ONLY the exact sentence to be read aloud,"
+                " at most 65 characters. Use the topic provided. No quotes or commentary."
+                " Never ask for more details. For example, for a message about keys,"
+                " reply: Hi, please remember to bring the keys."
+            )
         messages = [{"role": "system", "content": instructions}]
         for i, turn in enumerate(history):
             messages.append({"role": "assistant" if i % 2 else "user", "content": turn})
@@ -506,6 +513,14 @@ def update(db, u, action, data):
             fail(409, "Administrator already configured.")
         db.execute("UPDATE mc_users SET admin=true,revision=revision+1 WHERE id=%s", (uid,))
         db.execute("DELETE FROM mc_sessions WHERE uid=%s AND token<>%s", (uid, data["_token"]))
+    elif action == "remove-phone":
+        if data.get("revision") != u["revision"] or data.get("confirm") is not True:
+            fail(409, "Review your current phone settings before removal.")
+        db.execute(
+            "UPDATE mc_users SET phone=NULL,approved=false,allowed_caller=NULL,"
+            "allowed_until=NULL,revision=revision+1 WHERE id=%s",
+            (uid,),
+        )
     elif action == "phone":
         phone = data.get("phone")
         if not isinstance(phone, str) or not PHONE.fullmatch(phone):
@@ -555,6 +570,7 @@ def update(db, u, action, data):
         "visit": "Your reminder was saved.",
         "clear-visit": "Your reminder was removed.",
         "phone": "Your phone settings were reviewed.",
+        "remove-phone": "Your phone and incoming permission were removed.",
         "password": "Your password was changed.",
         "premium": "Your Premium request was received.",
         "key": "Your calling key was updated.",
