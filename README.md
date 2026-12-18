@@ -14,7 +14,7 @@ Callers can rehearse a pre-visit check-in with a fictional clinic in English.
 Try confirming Monday's visit, moving it to Wednesday, or leaving a made-up
 concern for the demo nurse queue. Twilio Conversation Relay answers the phone,
 converts speech to text and plays interruptible replies. After explicit consent,
-NVIDIA NIM classifies each completed turn. Wadjet Tech controls the spoken
+NVIDIA NIM classifies completed answers. Explicit withdrawal and simple corrections are handled locally. Wadjet Tech controls the spoken
 questions, validates the intake and routes it through the same coordinator,
 policy engine and staff handoff queue used by the original outbound CALL-E flow.
 
@@ -34,6 +34,9 @@ WADJET_PUBLIC_PAGE=1 uv run --frozen python -m uvicorn wadjet_tech.api.public:ap
 ```
 
 Visit http://127.0.0.1:8181. Type “yes”, “reschedule”, “Wednesday works” and “no changes”.
+To test a correction, pick Wednesday again, then say “Actually, keep Monday” before finishing.
+The demo drops the tentative selection, asks about Monday again and waits for a fresh answer.
+See the [judge walkthrough and video plan](submission.md).
 Try the microphone or voice mode in a compatible browser. Browser speech providers
 may process audio remotely. Guided chat runs locally. The optional web classifier
 requires both WADJET_WEB_AI=1 and NVIDIA_API_KEY. After consent, the browser sends
@@ -49,6 +52,11 @@ The free Render instance uses the public listener only. The rehearsal call butto
 the phone dialer only when WADJET_DEMO_NUMBER contains an approved E.164 demo
 line, the origin is configured and both provider credentials are set. Set the number
 last, after verifying an inbound call. The literal value false disables a placeholder.
+In an account-enabled deployment, the owner can open Admin → Check Twilio setup.
+This read-only check reports the account type, inbound webhook match, demo number
+match and whether a model key is configured. It also compares existing members
+with Twilio caller IDs. A match alone cannot prove present ownership or permission.
+Run the interactive call checks separately to verify audio, latency and routing.
 An upgraded Twilio account is required for ConversationRelay. See the
 [submission draft](submission.md) and [release checks](artifacts/twilio-demo/launch.md).
 

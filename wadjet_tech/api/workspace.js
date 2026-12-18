@@ -733,7 +733,10 @@
           "small",
           user.approved
             ? "Phone approved. Changing it requires new approval."
-            : "Use your own number. An admin must verify ownership before dialing.",
+            : user.phone
+              ? "Pending approval for ••••" + user.phone.slice(-4) +
+                ". Ask the owner to verify this number for " + user.username + "."
+              : "Use your own number. An admin must verify ownership before dialing.",
         ),
       ),
     ];
@@ -934,6 +937,32 @@
   async function admin() {
     const { users, history } = await api("users");
     const search = field("Find a user", "search");
+    const results = node("div");
+    results.setAttribute("role", "status");
+    const provider = btn("Check Twilio setup", async () => {
+      results.replaceChildren(info("Checking Twilio…"));
+      let check;
+      try {
+        check = await api("voice-check");
+      } catch (e) {
+        results.replaceChildren();
+        throw e;
+      }
+      const matches = users.filter((u) => check.matches.includes(u.id));
+      results.replaceChildren(
+        info("Active Twilio account · " + check.plan),
+        info(check.plan === "Trial"
+          ? "ConversationRelay needs an upgraded account."
+          : "Confirm ConversationRelay onboarding with a live call."),
+        info("Inbound POST to /twilio/voice · " + check.webhook),
+        info("Practice dial link · " + (check.demo ? "number matches" : "check number")),
+        info("Voice model key · " + (check.model ? "configured" : "missing")),
+        info(!check.lookup ? "Could not check Twilio caller IDs."
+          : "Members with a matching Twilio caller ID · " +
+            (matches.map((u) => u.username + " (••••" + u.phone.slice(-4) + ")").join(", ") || "none")),
+        info("Provider matches do not grant member approval or permission to call."),
+      );
+    });
     const list = node("div");
     for (const u of users) {
       const credits = field("Calls left", "number", u.credits, {
@@ -1047,6 +1076,8 @@
       info(
         "Approve only independently verified phone numbers. Set remaining calls and the time cap. Personal CALL-E usage is billed separately.",
       ),
+      provider,
+      results,
       search.l,
       list,
       section(
@@ -1249,7 +1280,8 @@
         ...items,
         info(
           review.phone
-            ? "Your phone is awaiting administrator approval. No call placed."
+            ? "Your phone is awaiting administrator approval. No call placed. " +
+              "Ask the owner to check " + user.username + " · ••••" + user.phone.slice(-4) + "."
             : "Add your own number in Settings. An administrator must verify it before you can call.",
         ),
         btn("Open settings", settings, "primary"),

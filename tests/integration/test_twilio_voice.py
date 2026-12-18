@@ -574,3 +574,43 @@ def test_public_demo_page_has_an_explicit_public_number(client, monkeypatch):
         assert "tel:" not in public.get("/").text
         assert public.get("/handoffs/").status_code == 404
         assert public.post("/twilio/voice").status_code == 403
+
+
+@pytest.mark.parametrize("correction", ["Actually, keep Monday.", "I need a different day"])
+def test_correction_discards_the_offer_and_asks_again(client, monkeypatch, correction):
+    sid, sent = rehearse_call(
+        client,
+        monkeypatch,
+        [
+            ("Move my visit", "reschedule"),
+            ("Wednesday is fine", "take_slot"),
+            (correction, "reconsider"),
+            ("Yes, Monday", "confirm"),
+            ("No changes", "no_changes"),
+        ],
+    )
+    if correction.startswith("Actually"):
+        assert correction not in sent
+    saved = store.appointments[sid]
+    assert saved.appointment_time == "10:00"
+    assert client.get("/appointments/" + sid).json()["workflow_action"] == "routine_complete"
+    closing = callback(client, "/twilio/complete", {"CallSid": sid}).text
+    assert "confirmed" in closing and "Wednesday" not in closing
+
+
+def test_correction_then_withdrawal_never_saves_time(client, monkeypatch):
+    sid, sent = rehearse_call(
+        client,
+        monkeypatch,
+        [
+            ("Move it", "reschedule"),
+            ("Wednesday", "take_slot"),
+            ("Go back", "reconsider"),
+            ("Please end the call.", "stop"),
+        ],
+    )
+    assert sent == ["Move it", "Wednesday"]
+    assert store.appointments[sid].appointment_time == "10:00"
+    assert (
+        client.get("/appointments/" + sid).json()["workflow_action"] == "document_consent_decline"
+    )

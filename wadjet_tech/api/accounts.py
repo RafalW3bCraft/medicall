@@ -26,7 +26,7 @@ from psycopg.rows import DictRow, dict_row
 from starlette.concurrency import run_in_threadpool
 from twilio.twiml.voice_response import VoiceResponse
 
-from wadjet_tech.api import alerts, media, routing
+from wadjet_tech.api import alerts, media, routing, voice_checks
 from wadjet_tech.voice.agent import DEFAULT_NVIDIA_MODEL, NVIDIA_NIM_URL
 from wadjet_tech.voice.config import configured, credential
 
@@ -333,6 +333,16 @@ def state(db, u):
 def admin(db, u, action, data):
     if not u["admin"]:
         fail(403, "Administrator access required.")
+    if action == "voice-check":
+        throttle()
+        summary, verified = voice_checks.inspect_voice()
+        # Return only existing member IDs to this owner. No provider response leaves the server.
+        summary["matches"] = [
+            item["id"]
+            for item in db.execute("SELECT id,phone FROM mc_users WHERE phone IS NOT NULL")
+            if item["phone"] in verified
+        ]
+        return summary
     if action == "users":
         users = db.execute(
             "SELECT id,username,admin,approved,phone,key_hint,plan,credits,seconds,"

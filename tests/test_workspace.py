@@ -755,3 +755,33 @@ def test_remove_phone_invalidates_approval_and_review(users):
     send(c, "call", 403, **old)
     send(c, "phone", phone=PHONE)
     assert not send(c, "me")["approved"]
+
+
+def test_owner_can_diagnose_twilio_without_calling_or_approving(users, monkeypatch):
+    owner, c = users
+    send(c, "phone", phone=PHONE)
+    send(c, "voice-check", 403)
+    other = "+14155550177"
+    line = dict(
+        phone_number="+14155550101", voice_url=ORIGIN + "/twilio/voice", voice_method="POST"
+    )
+
+    def inspect(url, **kw):
+        if "OutgoingCallerIds" in url:
+            return result(url, outgoing_caller_ids=[{"phone_number": p} for p in (other, PHONE)])
+        if "IncomingPhoneNumbers" in url:
+            return result(url, incoming_phone_numbers=[line])
+        return result(url, type="Trial", status="active")
+
+    monkeypatch.setattr(httpx, "get", inspect)
+    before = send(c, "me")
+    check = send(owner, "voice-check")
+    assert check["matches"] == [before["id"]]
+    assert check["webhook"] == "matched" and check["plan"] == "Trial"
+    assert PHONE not in str(check) and other not in str(check)
+    line["voice_application_sid"] = "another-app"
+    assert send(owner, "voice-check")["webhook"] == "mismatch"
+    assert not send(c, "me")["approved"]
+    assert send(owner, "me")["credits"] == 3
+    monkeypatch.setattr(httpx, "get", lambda url, **kw: result(url, 403))
+    send(owner, "voice-check", 503)

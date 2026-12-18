@@ -78,6 +78,7 @@
     ],
     changes: [
       ["No changes", "no_changes"],
+      ["Change time", "reconsider", "restart"],
       ["Leave a note", "note"],
     ],
     note: [
@@ -236,6 +237,10 @@
     }
     if (stage === "changes") {
       if (
+        /^(actually )?(keep monday|go back|change (the )?time|i changed my mind|keep (the |my )?original time|monday instead)$/.test(answer)
+      )
+        return "reconsider";
+      if (
         no.test(answer) ||
         /^(no changes?|nothing( new)?|no concerns?|all good|none|im fine|no change in plans)$/.test(
           answer,
@@ -300,6 +305,10 @@
     switch (action) {
       case "yes":
         respond("attendance");
+        break;
+      case "reconsider":
+        moved = false;
+        respond("attendance", "Nothing has been changed. " + prompts.attendance, monday);
         break;
       case "reschedule":
         respond("slot", prompts.slot, wednesday, "Alternative");
